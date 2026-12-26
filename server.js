@@ -1,9 +1,10 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID, randomBytes, createHash, createCipheriv, createDecipheriv } from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { Game } from './game.js';
-import { START_MONEY, TURN_MINUTES, TOKENS, MIN_PLAYERS, MAX_PLAYERS } from './public/board.js';
+import { START_MONEY, TURN_MINUTES, QUICK, TOKENS, MIN_PLAYERS, MAX_PLAYERS } from './public/board.js';
 
 const PORT = process.env.PORT || 3000;
 const FILES = {
@@ -29,14 +30,33 @@ const newCode = () => { let c; do c = Array.from({ length: 4 }, () => LETTERS[ra
 const cleanName = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const same = (a, b) => a.toLocaleLowerCase('tr') === b.toLocaleLowerCase('tr');
 
+// Ücretsiz sunucunun diski kalıcı değil. Süren oyun, oyuncuların tarayıcısında şifreli durur;
+// sunucu uyuyup uyanınca ya da güncellenince ilk dönen oyuncunun kaydından oda yeniden kurulur.
+const KEY = createHash('sha256').update('yedi-tepe:' + (process.env.SAVE_KEY || process.env.RENDER_SERVICE_ID || randomUUID())).digest();
+const seal = o => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', KEY, iv); const b = Buffer.concat([c.update(deflateRawSync(JSON.stringify(o))), c.final()]); return Buffer.concat([iv, c.getAuthTag(), b]).toString('base64'); };
+const unseal = s => { try { const b = Buffer.from(String(s), 'base64'), d = createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(inflateRawSync(Buffer.concat([d.update(b.subarray(28)), d.final()]), { maxOutputLength: 2e6 })); } catch { return null; } };
+
 class Room {
-  constructor() {
-    this.code = newCode(); this.players = []; this.host = null; this.game = null; this.chat = [];
-    this.settings = { money: 15e6, minutes: 3 }; this.emptySince = null;
+  constructor(code = newCode()) {
+    this.rev = 0; this.fresh = false; // fresh: kayıttan yeni kuruldu, henüz hamle yok
+    this.code = code; this.players = []; this.host = null; this.game = null; this.chat = [];
+    this.settings = { money: 15e6, minutes: 3, quick: false }; this.emptySince = null;
     rooms.set(this.code, this);
   }
   send(p, m) { if (p.ws?.readyState === 1) p.ws.send(JSON.stringify(m)); }
   error(p, text) { this.send(p, { t: 'error', text }); }
+  keep() {
+    const d = this.game && this.game.phase !== 'over' ? seal({ v: 1, at: Date.now(), rev: ++this.rev, code: this.code, host: this.host, settings: this.settings, chat: this.chat.slice(-30), players: this.players.map(({ ws, ...p }) => p), game: this.game.save() }) : null;
+    for (const p of this.players) this.send(p, { t: 'save', d });
+  }
+  load(d) {
+    const old = this.players;
+    this.players = d.players.map(p => ({ ...p, ws: old.find(o => o.id === p.id)?.ws ?? null }));
+    for (const p of this.players) if (p.ws) p.ws.seat = { room: this, p };
+    Object.assign(this, { host: d.host, settings: d.settings, chat: d.chat, rev: d.rev, game: Game.load(d.game), fresh: true });
+    this.game.shift(Date.now() - d.at);
+    if (this.game.deadline) this.game.deadline = Math.max(this.game.deadline, Date.now() + 30e3);
+  }
   broadcast() {
     if (this.game) for (const g of this.game.players) g.on = !!this.players.find(p => p.id === g.id)?.ws;
     const m = {
@@ -49,9 +69,11 @@ class Room {
   }
   attach(p, ws) {
     if (p.ws && p.ws !== ws) { p.ws.seat = null; p.ws.close(4001, 'replaced'); }
+    // Herkes çıkmışken saat durur, ilk dönenle kaldığı yerden işler.
+    if (this.emptySince && this.game) this.game.shift(Date.now() - this.emptySince);
     p.ws = ws; ws.seat = { room: this, p }; this.emptySince = null;
     this.send(p, { t: 'joined', code: this.code, key: p.key, chat: this.chat });
-    this.broadcast();
+    this.broadcast(); this.keep();
   }
   add(name) {
     // Piyon rastgele düşer; rengi de piyonla gelir.
@@ -72,7 +94,7 @@ class Room {
     if (m.t === 'act') {
       if (!g) return;
       const err = g.act(p.id, m);
-      if (err) this.error(p, err);
+      if (err) this.error(p, err); else { this.fresh = false; this.keep(); }
       // Süresi geçmiş bir teklif listeden silinmiş olabilir, hata olsa da güncel durumu yolla.
       return this.broadcast();
     }
@@ -85,7 +107,7 @@ class Room {
       return;
     }
     if (m.t === 'again') {
-      if (isHost && g?.phase === 'over') { this.game = null; this.broadcast(); }
+      if (isHost && g?.phase === 'over') { this.game = null; this.broadcast(); this.keep(); }
       return;
     }
     if (g) return;
@@ -94,14 +116,15 @@ class Room {
     if (m.t === 'settings') {
       if (START_MONEY.includes(m.money)) this.settings.money = m.money;
       if (TURN_MINUTES.includes(m.minutes)) this.settings.minutes = m.minutes;
+      if (typeof m.quick === 'boolean') this.settings.quick = m.quick;
       return this.broadcast();
     }
     if (m.t === 'drop') { const x = this.players.find(q => q.id === m.id); if (x && !x.ws) this.remove(x); return; }
     if (m.t === 'start') {
       if (this.players.length < MIN_PLAYERS) return this.error(p, 'Başlamak için en az 2 kişi gerekli.');
       this.game = new Game(this.players.map(({ id, name, token, color }) => ({ id, name, token, color })),
-        { money: this.settings.money, turnMs: this.settings.minutes * 60e3 });
-      this.broadcast();
+        { money: this.settings.money, turnMs: this.settings.minutes * 60e3, quick: this.settings.quick ? QUICK : null });
+      this.broadcast(); this.keep();
     }
   }
 }
@@ -116,7 +139,13 @@ function enter(ws, m) {
     return r.attach(r.add(name), ws);
   }
   if (m.t !== 'join') return;
-  const r = rooms.get(String(m.code ?? '').toUpperCase());
+  const code = String(m.code ?? '').toUpperCase(); let r = rooms.get(code);
+  if (m.save && (!r || r.fresh)) {
+    const d = unseal(m.save);
+    if (d?.v === 1 && d.code === code && (!r || d.rev > r.rev) && rooms.size < 500) {
+      try { const had = !!r; r ??= new Room(code); r.load(d); if (had) r.broadcast(); } catch (e) { console.error(e); rooms.delete(code); r = null; }
+    }
+  }
   if (!r) return fail('Bu oda bulunamadı. Kodu kontrol et.', true);
   const byKey = m.key && r.players.find(p => p.key === m.key);
   if (byKey) return r.attach(byKey, ws);
@@ -130,7 +159,7 @@ function enter(ws, m) {
   r.attach(r.add(name), ws);
 }
 
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 wss.on('connection', ws => {
   ws.live = true; ws.budget = 40;
   ws.on('pong', () => { ws.live = true; });
@@ -155,7 +184,7 @@ setInterval(() => {
   for (const ws of wss.clients) ws.budget = Math.min(40, ws.budget + 10);
   for (const [code, r] of rooms) {
     if (r.emptySince && now - r.emptySince > EMPTY_MS) { rooms.delete(code); continue; }
-    try { if (r.game?.tick(now)) r.broadcast(); } catch (e) { console.error(e); }
+    try { if (!r.emptySince && r.game?.tick(now)) { r.fresh = false; r.broadcast(); r.keep(); } } catch (e) { console.error(e); }
   }
 }, 500);
 setInterval(() => {

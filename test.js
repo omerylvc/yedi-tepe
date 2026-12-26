@@ -134,5 +134,12 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
   Object.assign(g, b, { phase: 'debt', cont: 'roll' }); const had = g.find('p1').cash; g.tick(1e9);
   assert.equal(g.find('p0').out, true); assert.equal(g.props[37].owner, 'p1'); assert.equal(g.find('p1').cash, had + 1e5); assert.equal(g.turn, 1); assert.equal(g.phase, 'roll');
 }
+{ // hızlı oyun ve kayıt: kaydedilip yüklenen oyun aynı görünür, süreler kayar
+  const g = new Game([0, 1, 2, 3, 4, 5].map(i => ({ id: 'p' + i, name: 'P' + i })), { money: 15e6, turnMs: 6e4, quick: { deal: 4, mul: 3 } }, 0);
+  assert.equal(Object.keys(g.props).length, 24); assert(Object.keys(g.props).every(i => ownable(+i)));
+  g.props = { 39: { owner: 'p1', h: 1, m: false } }; assert.equal(g.rent(39), 6e6);
+  const h = Game.load(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(JSON.parse(JSON.stringify(h.view())), JSON.parse(JSON.stringify(g.view())));
+  h.shift(5000); assert.equal(h.deadline, 65000); assert.equal(h.act(h.cur.id, { a: 'roll' }, 5000), null);
+}
 assert.equal(BOARD.length, 40); assert.equal(BOARD.filter(s => s.type === 'il').length, 22);
 console.log(`Tamam: ${finished}/600 bot oyunu bitti, ortanca ${steps.sort((a, b) => a - b)[steps.length >> 1]} hamle. Görülen aşamalar:`, seen);

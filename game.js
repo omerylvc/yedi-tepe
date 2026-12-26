@@ -9,11 +9,13 @@ const tl = n => n.toLocaleString('tr-TR') + ' ₺';
 
 export class Game {
   // players: [{id, name, token, color}]
-  constructor(players, { money, turnMs }, now = Date.now(), rnd = randomInt) {
+  constructor(players, { money, turnMs, quick = null }, now = Date.now(), rnd = randomInt) {
     this.rnd = rnd;
     this.turnMs = turnMs;
     this.players = players.map(p => ({ ...p, cash: money, pos: 0, jail: 0, cards: 0, skip: false, out: false, on: true, owed: [] }));
     this.props = {}; // kare -> {owner, h, m}
+    this.mul = quick?.mul ?? 1;
+    if (quick) { const all = this.shuffle(BOARD.map((_, i) => i).filter(ownable)); for (const p of this.players) for (let k = 0; k < quick.deal; k++) this.props[all.pop()] = { owner: p.id, h: 0, m: false }; }
     this.decks = { sans: this.shuffle(CARDS.sans), fon: this.shuffle(CARDS.fon) };
     this.events = []; this.seq = 0; this.log = [];
     this.trades = []; this.tradeId = 0;
@@ -110,7 +112,13 @@ export class Game {
     if (this.again) { this.again = false; this.phase = 'roll'; this.deadline = this.now + this.turnMs; }
     else this.phase = 'end';
   }
-  rent(i) {
+  // Oyun duraklayıp dönünce bütün süreleri kaydırır.
+  shift(ms) { this.now += ms; if (this.deadline) this.deadline += ms; if (this.auction) this.auction.until += ms; }
+  save() { const { rnd, events, ...rest } = this; return rest; }
+  static load(d) { return Object.assign(Object.create(Game.prototype), d, { rnd: randomInt, events: [] }); }
+
+  rent(i) { return this.baseRent(i) * this.mul; }
+  baseRent(i) {
     const sq = BOARD[i], o = this.props[i], grp = groupSquares(i);
     const n = grp.filter(k => this.props[k]?.owner === o.owner).length;
     if (sq.type === 'ulasim') return STATION_RENT[n];
@@ -291,7 +299,7 @@ export class Game {
         const c = GROUPS[sq.group].house;
         if (p.cash < c) return 'Paran yetmiyor.';
         p.cash -= c; o.h++;
-        this.say(`${p.name}: ${sq.name}, ${o.h === 5 ? 'otel' : 'yeni ev'}`, p.id, [['Kim', p.name], ['Nerede', sq.name], ['Ne yaptı', o.h === 5 ? 'Otel' : `${o.h}. ev`], ['Ödediği', tl(c)], ['Yeni kira', tl(sq.rents[o.h])], ['Kalan parası', tl(p.cash)]]);
+        this.say(`${p.name}: ${sq.name}, ${o.h === 5 ? 'otel' : 'yeni ev'}`, p.id, [['Kim', p.name], ['Nerede', sq.name], ['Ne yaptı', o.h === 5 ? 'Otel' : `${o.h}. ev`], ['Ödediği', tl(c)], ['Yeni kira', tl(sq.rents[o.h] * this.mul)], ['Kalan parası', tl(p.cash)]]);
         return null;
       }
       case 'sell': {
@@ -443,6 +451,6 @@ export class Game {
   view() {
     const { players, props, phase, dice, deadline, trades, debts, winner, card, log, events } = this;
     const a = this.auction && { sq: this.auction.sq, bid: this.auction.bid, by: this.auction.by, passed: this.auction.passed, until: this.auction.until };
-    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, last: this.phase === 'debt' && this.cont === 'roll' };
+    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, last: this.phase === 'debt' && this.cont === 'roll' };
   }
 }
