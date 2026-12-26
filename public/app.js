@@ -44,15 +44,15 @@ let muted = store.get('sessiz') === '1', ac;
 document.addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); loadClips(); } catch {} });
 const clips = {}; let playing;
 function loadClips() {
-  for (const k of B.HEAVY_CLIPS) clips[k] ??= fetch(`ses/${k}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => {
+  for (const k of B.CLIPS) clips[k] ??= fetch(`ses/${k}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => {
     // Kayıtların yüksekliği farklı; hepsini benzer seviyeye getir.
     const d = buf.getChannelData(0); let s = 0, top = 0; for (const x of d) { s += x * x; top = Math.max(top, Math.abs(x)); }
     const from = Math.max(0, d.findIndex(x => Math.abs(x) > top * .15) / buf.sampleRate - .05); // baştaki sessizliği atla
     return (clips[k] = { buf, from, vol: Math.min(.18 / Math.sqrt(s / d.length || 1), .95 / (top || 1)) });
   }).catch(() => { delete clips[k]; });
 }
-function clip(k) {
-  const c = clips[k]; if (!c?.buf) return SOUND.odeme();
+function clip(k, spare) {
+  const c = clips[k]; if (!c?.buf) return spare();
   try { playing?.stop(); } catch {}
   const v = ac.createGain(); v.gain.value = c.vol; playing = ac.createBufferSource(); playing.buffer = c.buf; playing.connect(v).connect(ac.destination); playing.start(0, c.from);
 }
@@ -65,12 +65,12 @@ const SOUND = {
   zar: () => { for (let i = 0; i < 9; i++) note(170 + Math.random() * 260, i * i * .013, .05, 'square', .07); },
   adim: () => note(520, 0, .05, 'triangle', .07),
   para: () => { note(988, 0, .09); note(1319, .08, .28); },
-  agir: r => clip(B.HEAVY_CLIPS[Math.floor(r * B.HEAVY_CLIPS.length)]),
+  agir: r => clip(B.HEAVY_CLIPS[Math.floor(r * B.HEAVY_CLIPS.length)], SOUND.odeme),
   odeme: () => { note(440, 0, .12); note(311, .1, .25); },
   kart: () => { note(660, 0, .1); note(880, .1, .1); note(1100, .2, .2); },
   ev: () => { note(200, 0, .07, 'square', .1); note(200, .15, .07, 'square', .1); note(600, .32, .2); },
   sira: () => { note(784, 0, .14); note(1047, .14, .3); },
-  iflas: () => [392, 330, 262, 196].forEach((f, i) => note(f, i * .2, .3)),
+  iflas: () => clip('iflas', () => [392, 330, 262, 196].forEach((f, i) => note(f, i * .2, .3))),
   kazan: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => note(f, i * .14, .3)),
 };
 const sound = (k, x) => { if (!muted && ac?.state === 'running' && !document.hidden) SOUND[k](x); };
@@ -247,8 +247,10 @@ function render(prev) {
   }
   const mine = g.turn === me && g.phase !== 'over', built = (a, b) => Object.keys(b.props).some(i => b.props[i].h > (a.props[i]?.h ?? 0));
   if (prev?.game) {
-    if (g.phase === 'over' && prev.game.phase !== 'over') sound('kazan');
-    else if (g.events.some(e => e.t === 'out')) sound('iflas');
+    if (g.events.some(e => e.t === 'out')) {
+      sound('iflas'); const c = clips.iflas; // son iflasta önce iflas sesi, bitince kazanma ezgisi
+      if (g.phase === 'over') setTimeout(() => sound('kazan'), c?.buf ? (c.buf.duration - c.from) * 1000 : 1200);
+    }
     else if (g.events.some(e => e.t === 'agir')) sound('agir', g.events.find(e => e.t === 'agir').r);
     else if (g.events.some(e => e.t === 'pay')) sound(g.events.some(e => e.t === 'pay' && e.to === me) ? 'para' : 'odeme');
     else if (built(prev.game, g)) sound('ev');

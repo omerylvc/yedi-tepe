@@ -4,13 +4,13 @@ import { randomInt, randomUUID, randomBytes, createHash, createCipheriv, createD
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { Game } from './game.js';
-import { START_MONEY, TURN_MINUTES, QUICK, TOKENS, HEAVY_CLIPS, MIN_PLAYERS, MAX_PLAYERS } from './public/board.js';
+import { START_MONEY, TURN_MINUTES, QUICK, TOKENS, CLIPS, MIN_PLAYERS, MAX_PLAYERS } from './public/board.js';
 
 const PORT = process.env.PORT || 3000;
 const FILES = {
   '/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'],
   ...Object.fromEntries(Object.keys(TOKENS).map(t => [`/piyon/${t}.webp`, [`piyon/${t}.webp`, 'image/webp']])),
-  ...Object.fromEntries(HEAVY_CLIPS.map(k => [`/ses/${k}.mp3`, [`ses/${k}.mp3`, 'audio/mpeg']])),
+  ...Object.fromEntries(CLIPS.map(k => [`/ses/${k}.mp3`, [`ses/${k}.mp3`, 'audio/mpeg']])),
   '/app.js': ['app.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'],
 };
 

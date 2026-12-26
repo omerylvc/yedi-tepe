@@ -71,6 +71,7 @@ export const QUICK = { deal: 4, mul: 3 };
 // Otel kirası ya da bu tutarı bulan ödemede ses kayıtlarından biri rastgele çalar.
 export const HEAVY = 500 * K;
 export const HEAVY_CLIPS = ['agir-1', 'agir-2'];
+export const CLIPS = [...HEAVY_CLIPS, 'iflas'];
 export const AUCTION_SECONDS = 30;
 export const BID_STEP = 10 * K;
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 6;
