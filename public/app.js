@@ -130,10 +130,11 @@ async function play(m) {
       $('#action').innerHTML = '';
       const c = $('#center'); c.innerHTML = centerHtml({ ...m.game, dice: G().dice, card: null, log: [{ text: `${P(e.id).name} zar atıyor` }] });
       const cubes = [...c.querySelectorAll('.cube')]; cubes[0].getBoundingClientRect();
+      c.querySelector('.sum').style.visibility = 'hidden'; // sonuç zar durunca görünür
       cubes.forEach((q, i) => { q.classList.add('roll'); q.style.transform = turnTo(e.dice[i], 2 + i); });
-      sound('zar'); await wait(1350);
+      sound('zar'); await wait(1200); c.querySelector('.sum').innerHTML = sum(e.dice); c.querySelector('.sum').style.visibility = ''; await wait(450);
     } else if (e.t === 'walk') {
-      const n = Math.abs(e.n), d = Math.sign(e.n);
+      const n = Math.abs(e.steps), d = Math.sign(e.steps); shown[e.id] = e.from;
       for (let i = 0; i < n; i++) { shown[e.id] = (shown[e.id] + d + 40) % 40; placeTokens(m.game); sound('adim'); await wait(n > 14 ? 55 : 130); }
       await wait(150);
     } else if (e.t === 'jump') { shown[e.id] = e.to; placeTokens(m.game); await wait(400); }
@@ -221,11 +222,12 @@ const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7,
 const face = n => `<span class="f f${n}">${PIPS[n].map(k => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join('')}</span>`;
 // Küpün hangi yüzünün öne geleceği; hafif eğim yan yüzleri de gösterir.
 const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
-const turnTo = (n, spin = 0) => `rotateX(-22deg) rotateY(24deg) rotateX(${FACE[n][0] + 360 * spin}deg) rotateY(${FACE[n][1] + 360 * spin}deg)`;
+const turnTo = (n, spin = 0) => `rotateX(-13deg) rotateY(15deg) rotateX(${FACE[n][0] + 360 * spin}deg) rotateY(${FACE[n][1] + 360 * spin}deg)`;
+const sum = ([a, b]) => `${a} + ${b} = <b>${a + b}</b> kare`;
 const die = n => `<div class="die" role="img" aria-label="${n}"><div class="cube" style="transform:${turnTo(n)}">${[1, 2, 3, 4, 5, 6].map(face).join('')}</div></div>`;
 function centerHtml(g) {
   const c = g.card;
-  return `${scene('c')}<div class="logo">Yedi Tepe</div><div class="dice">${g.dice.map(die).join('')}</div>` + (c
+  return `${scene('c')}<div class="logo">Yedi Tepe</div><div class="dice">${g.dice.map(die).join('')}</div><p class="sum">${sum(g.dice)}</p>` + (c
     ? `<div class="card ${c.deck}"><b>${c.deck === 'sans' ? 'Şans' : 'Kamu Fonu'}</b>${esc(c.text)}${c.money ? `<b class="${c.money > 0 ? 'plus' : 'minus'}">${c.money > 0 ? '+' : '−'}${tl(Math.abs(c.money))}</b>` : ''}</div>`
     : `<p class="last">${g.log.length ? logLine(g.log.at(-1), g.log.length - 1) : ''}</p>`);
 }

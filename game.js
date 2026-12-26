@@ -38,7 +38,7 @@ export class Game {
   // text: kısa satır; info: dokununca açılan [başlık, değer] satırları
   say(text, id = null, info = null) { this.log.push({ text, id, info }); if (this.log.length > 60) this.log.shift(); }
   came() { return this.how.join(', sonra '); }
-  emit(e) { this.events.push({ ...e, n: ++this.seq }); }
+  emit(e) { this.events.push({ ...e, n: ++this.seq }); } // n: sıra numarası, olayların kendi alanı olamaz
 
   beginTurn() {
     this.phase = 'roll'; this.doubles = 0; this.again = false; this.forceEnd = false;
@@ -65,7 +65,7 @@ export class Game {
   walk(p, n) {
     const from = p.pos, raw = from + n;
     p.pos = (raw + 40) % 40;
-    this.emit({ t: 'walk', id: p.id, from, n });
+    this.emit({ t: 'walk', id: p.id, from, steps: n });
     if (n > 0 && raw >= 40) this.salary(p);
   }
   salary(p) { p.cash += SALARY; this.say(`${p.name}: +${short(SALARY)} başlangıç`, p.id, [['Kim', p.name], ['Tutar', '+' + tl(SALARY)], ['Kimden', 'Banka'], ['Neden', 'Başlangıç karesinden geçti'], ['Nasıl', this.came()], ['Kalan parası', tl(p.cash)]]); }

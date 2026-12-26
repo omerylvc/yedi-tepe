@@ -144,6 +144,12 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
 { // ağır ödeme sesi: otelde ve 5 milyonda çalar, küçük kirada çalmaz
   for (const [sq, h, want] of [[1, 5, 1], [39, 3, 1], [39, 0, 0], [1, 4, 0]]) { const g = at((sq + 37) % 40, [1, 2]); g.props = { [sq]: { owner: 'p1', h, m: false } }; g.cur.cash = 1e8; g.act('p0', { a: 'roll' }, 0); assert.equal(g.events.filter(e => e.t === 'agir').length, want, sq + ':' + h); }
 }
+{ // piyon ekranda tam zar toplamı kadar yürür
+  for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (const from of [0, 17, 36]) {
+    const g = at(from, [a, b]); g.act('p0', { a: 'roll' }, 0);
+    const w = g.events.find(e => e.t === 'walk'); assert.equal(w.steps, a + b); assert.equal(w.from, from); assert.deepEqual(g.events.find(e => e.t === 'dice').dice, [a, b]);
+  }
+}
 { // yetersiz bakiye yalnız para yetmeyince bir kez; korna Dolmuş Durağı'nda
   const n = (g, t) => g.events.filter(e => e.t === t).length;
   for (const [cash, want] of [[1e5, 1], [1e8, 0]]) { const g = at(36, [1, 2]); g.props = { 39: { owner: 'p1', h: 3, m: false }, 1: { owner: 'p0', h: 0, m: false } }; g.cur.cash = cash; g.act('p0', { a: 'roll' }, 0); if (want) g.act('p0', { a: 'mortgage', sq: 1 }, 0); assert.equal(n(g, 'bakiye'), want); assert.equal(n(g, 'korna'), 0); }
