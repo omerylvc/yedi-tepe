@@ -284,7 +284,7 @@ function drawAction(g) {
   } else if (my.out) { h = 'İflas ettin'; p = `İzlemeye ve sohbete devam edebilirsin. Sıra: ${esc(cur.name)}`; }
   else if (g.turn !== me) { h = `Sıra: ${esc(cur.name)}`; p = { roll: 'Zar atacak.', buy: `${sq.name} için karar veriyor.`, dolmus: 'Dolmuşla nereye gideceğini seçiyor.', debt: 'Borcunu ödemek için para arıyor.', end: 'Turunu bitirmek üzere.' }[g.phase]; }
   else if (g.phase === 'roll') {
-    h = my.jail ? 'Hapistesin' : 'Sıra sende'; if (my.jail) p = `Çift atarsan çıkarsın (${my.jail}. deneme, en fazla 3).`;
+    h = my.jail ? 'Hapistesin' : 'Sıra sende'; if (my.jail) p = `${my.jail}. deneme. ${my.jail < 3 ? 'Çift atarsan çıkarsın, 3. denemede her durumda ücretsiz çıkarsın.' : 'Zar at, ne gelirse gelsin ücretsiz çıkarsın.'}`;
     b = btn('Zar at', 'act', 'roll', 'main') + (my.jail ? btn(`${short(B.JAIL_FEE)} öde, çık`, 'act', 'payjail', '', my.cash < B.JAIL_FEE) + (my.cards ? btn('Kartı kullan', 'act', 'usecard') : '') : '');
   } else if (g.phase === 'buy') {
     h = `${sq.name} satılık: ${tl(sq.price)}`; if (my.cash < sq.price) p = `Paran yetmiyor (${short(my.cash)}). Mülk ipotek edebilir ya da artırmaya çıkarabilirsin.`;
@@ -315,8 +315,8 @@ const dlg = $('#sheet');
 function closeSheet() { sheet = null; if (dlg.open) dlg.close(); }
 dlg.addEventListener('close', () => { if (!dlg.open) sheet = null; });
 dlg.addEventListener('click', e => { if (e.target === dlg) closeSheet(); });
-function openSheet(v, arg) {
-  sheet = { v, arg };
+function openSheet(v, arg, back) {
+  sheet = { v, arg, back };
   if (v === 'chat') { unread = 0; badge(); }
   if (v === 'trade') { const o = G().players.find(p => p.id !== me && !p.out); tr = arg ?? { to: o?.id, give: { props: [], cash: 0, cards: 0 }, get: { props: [], cash: 0, cards: 0 } }; }
   drawSheet(); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
@@ -342,7 +342,15 @@ function manage(i) {
   return `<div class="btns">${b}</div>`;
 }
 const state = o => o.m ? 'ipotekli' : o.h === 5 ? 'otel' : o.h ? o.h + ' ev' : '';
-const propRow = i => `<div class="prop" style="--g:${gc(i)}"><div class="row"><b class="grow">${BOARD[i].name}</b><span class="muted">${state(G().props[i]) || (BOARD[i].group && full(i) ? 'renk tamam' : '')}</span></div>${manage(i)}</div>`;
+// Mülk listesi: her mülk bir küçük kutu, dokununca ayrıntısı ve düğmeleri açılır.
+function rentNow(i) {
+  const q = BOARD[i], o = G().props[i], n = B.groupSquares(i).filter(k => G().props[k]?.owner === o.owner).length;
+  if (o.m) return 'ipotekli, kira yok';
+  if (q.type === 'sirket') return `kira zar × ${n > 1 ? 100 : 40} bin`;
+  return 'kira ' + short((q.type === 'ulasim' ? B.STATION_RENT[n] : o.h ? q.rents[o.h] : q.rents[0] * (full(i) ? 2 : 1)) * G().mul);
+}
+const tile = i => { const o = G().props[i], s = o.h ? state(o) : BOARD[i].group && full(i) && !o.m ? 'renk tamam' : ''; return `<button class="tile ${o.m ? 'mort' : ''}" style="--g:${gc(i)}" data-do="tile" data-v="${i}"><b>${BOARD[i].name}</b><small>${rentNow(i)}</small>${s ? `<i>${s}</i>` : ''}</button>`; };
+const tiles = id => `<div class="tiles">${owned(id).map(tile).join('')}</div>`;
 const sideList = s => [...s.props.map(i => `${BOARD[i].name}${G().props[i]?.m ? ' (ipotekli)' : ''}`), s.cash && tl(s.cash), s.cards && `${s.cards} hapisten çıkış kartı`].filter(Boolean).map(x => `<li>${x}</li>`).join('') || '<li>Hiçbir şey</li>';
 function side(key, p) {
   const s = tr[key], max = Math.floor(p.cash / 5e4) * 5e4;
@@ -363,11 +371,11 @@ function drawSheet() {
       rows += row('Bir evin fiyatı', tl(GROUPS[q.group].house));
     } else if (q.type === 'ulasim') { [1, 2, 3, 4].forEach(n => { rows += row(`${n} ulaşım noktası varsa kira`, tl(B.STATION_RENT[n] * G().mul)); }); if (q.effect) h += `<p>${q.effect === 'dolmus' ? 'Buraya gelen, işi bitince istediği kareye gider. Bu yolculukta başlangıç parası alınmaz.' : 'Buraya gelen, işi bitince 1 ile 6 kare arası ileri ya da geri savrulur.'}</p>`; }
     else if (q.type === 'sirket') rows = row('Bir şirket varsa kira', 'zar × 40 bin ₺') + row('İki şirket varsa kira', 'zar × 100 bin ₺');
-    else h += `<p>${{ basla: `Her geçişte ${tl(B.SALARY)} alırsın.`, vergi: `Bankaya ${tl(q.amount ?? 0)} ödersin.`, kart: 'Buraya gelen bir kart çeker.', hapis: 'Yolun düştüyse sadece ziyarettesin. Hapse girdiysen çift at, ücret öde ya da kart kullan.', otopark: 'Burada bir şey olmaz, dinlen.', hapse: 'Doğruca hapse gidersin.' }[q.type]}</p>`;
+    else h += `<p>${{ basla: `Her geçişte ${tl(B.SALARY)} alırsın.`, vergi: `Bankaya ${tl(q.amount ?? 0)} ödersin.`, kart: 'Buraya gelen bir kart çeker.', hapis: 'Yolun düştüyse sadece ziyarettesin. Hapse girdiysen çift at, ücret öde ya da kart kullan. Üçüncü denemede ücretsiz çıkarsın.', otopark: 'Burada bir şey olmaz, dinlen.', hapse: 'Doğruca hapse gidersin.' }[q.type]}</p>`;
+    if (o?.owner === me) h += manage(i);
     if (rows) h += `<table>${rows}</table>`;
-    if (o?.owner === me) h += `<div class="prop" style="border:0;padding:0">${manage(i)}</div>`;
-  } else if (v === 'mine') { t = 'Mülklerim'; const l = owned(me); h = `<p>Paran: <b>${tl(P(me).cash)}</b>${P(me).cards ? `, ${P(me).cards} hapisten çıkış kartı` : ''}</p>` + (l.map(propRow).join('') || '<p class="muted">Henüz mülkün yok. Sahipsiz bir kareye gelince satın alabilirsin.</p>'); if (l.length) h += '<p class="muted">Bir rengin bütün ilçelerini alınca ev yapabilirsin.</p>'; }
-  else if (v === 'player') { const p = P(arg); t = esc(p.name); h = `<p>Parası: <b>${tl(p.cash)}</b></p>` + (owned(arg).map(propRow).join('') || '<p class="muted">Mülkü yok.</p>') + (arg !== me && !p.out && !P(me).out && g.phase !== 'over' ? btn('Teklif ver', 'tradeTo', arg, 'main') : ''); }
+  } else if (v === 'mine') { t = 'Mülklerim'; const l = owned(me); h = `<p>Paran: <b>${tl(P(me).cash)}</b>${P(me).cards ? `, ${P(me).cards} hapisten çıkış kartı` : ''}</p>` + (l.length ? tiles(me) : '<p class="muted">Henüz mülkün yok. Sahipsiz bir kareye gelince satın alabilirsin.</p>'); if (l.length) h += '<p class="muted">Ev yapmak, satmak ya da ipotek için mülke dokun.</p>'; }
+  else if (v === 'player') { const p = P(arg); t = esc(p.name); h = `<p>Parası: <b>${tl(p.cash)}</b></p>` + (owned(arg).length ? tiles(arg) : '<p class="muted">Mülkü yok.</p>') + (arg !== me && !p.out && !P(me).out && g.phase !== 'over' ? btn('Teklif ver', 'tradeTo', arg, 'main') : ''); }
   else if (v === 'trade') {
     t = 'Teklif ver'; const o = g.players.filter(p => p.id !== me && !p.out);
     if (P(me).out || !o.length || g.phase === 'over') h = '<p>Şu anda teklif veremezsin.</p>';
@@ -379,9 +387,9 @@ function drawSheet() {
   else if (v === 'entry') { t = esc(arg.text); h = `<table class="info">${arg.info.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>${btn('Bütün geçmiş', 'sheet', 'log')}`; }
   else if (v === 'chat') { t = 'Sohbet'; h = '<div class="msgs" id="msgs"></div><form class="chatform" id="chatform"><input id="chatText" maxlength="300" placeholder="Mesaj yaz" aria-label="Mesaj" autocomplete="off"><button class="main">Gönder</button></form>'; }
   else if (v === 'menu') {
-    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Sıradaki gecikirse, son 30 saniyesinde diğerlerinden biri saatin yanındaki +1 ile 1 dakika ekleyebilir. Her turda toplam bir kez.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. </li><li>Borcunu ödeyemezsen ev sat, ipotek et, takas yap ya da iflas et. Süren biterse bir tur daha hakkın var; o turda da ödemezsen iflas edersin, neyin varsa alacaklına geçer.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li>${g?.mul > 1 ? `<li>Hızlı oyun: kiralar ${g.mul} katı.</li>` : ''}<li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
+    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Hapisten ${tl(B.JAIL_FEE)} ödeyerek ya da çift atarak çıkarsın. Üçüncü denemede ücretsiz çıkarsın.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Sıradaki gecikirse, son 30 saniyesinde diğerlerinden biri saatin yanındaki +1 ile 1 dakika ekleyebilir. Her turda toplam bir kez.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. </li><li>Borcunu ödeyemezsen ev sat, ipotek et, takas yap ya da iflas et. Süren biterse bir tur daha hakkın var; o turda da ödemezsen iflas edersin, neyin varsa alacaklına geçer.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li>${g?.mul > 1 ? `<li>Hızlı oyun: kiralar ${g.mul} katı.</li>` : ''}<li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
   } else if (v === 'quit') { t = 'İflas ediyor musun?'; const d = (g.phase === 'debt' && g.turn === me ? g.debts : P(me).owed)[0]?.to; h = `<p>Bütün paran ve mülklerin ${d ? esc(P(d).name) + ' oyuncusuna' : 'bankaya'} gider. Geri alınamaz; oyunu izlemeye devam edebilirsin.</p>${btn('Evet, iflas et', 'quit', '', 'main')}${btn('Vazgeç', 'close')}`; }
-  $('#sheetBody').innerHTML = `<div class="head"><h2>${t}</h2><button data-do="close">Kapat</button></div>${h}`;
+  $('#sheetBody').innerHTML = `<div class="head">${sheet.back ? '<button data-do="back">Geri</button>' : ''}<h2>${t}</h2><button data-do="close">Kapat</button></div>${h}`;
   if (v === 'chat') drawChat();
 }
 function drawChat() { const m = $('#msgs'); m.innerHTML = chat.map(c => `<p><b style="--c:${c.color}">${esc(c.name)}</b> ${esc(c.text)}</p>`).join('') || '<p class="muted">Henüz mesaj yok.</p>'; m.scrollTop = m.scrollHeight; }
@@ -395,7 +403,7 @@ const DO = {
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },
   async copy() { try { await navigator.clipboard.writeText(location.href); toast('Link kopyalandı.'); } catch { prompt('Linki kopyala:', location.href); } },
   drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), quick: v => send({ t: 'settings', quick: v === 'true' }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
-  sheet: v => openSheet(v), close: closeSheet, cell: v => openSheet('cell', +v), player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
+  sheet: v => openSheet(v), close: closeSheet, tile: v => openSheet('cell', +v, { v: sheet.v, arg: sheet.arg }), back: () => openSheet(sheet.back.v, sheet.back.arg), cell: v => openSheet('cell', +v), player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
   act: v => act(v), bid: v => act('bid', { amount: +v }), pass: () => act('pass'),
   ride(v) { act('ride', { to: +v }); closeSheet(); },
   manage(v) { const [a, i] = v.split(':'); act(a, { sq: +i }); },

@@ -107,9 +107,10 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
   assert.equal(g.tick(29999), false); assert.equal(g.tick(30000), true);
   assert.equal(g.props[39].owner, 'p2'); assert.equal(g.find('p2').cash, 14.1e6); assert.equal(g.turn, 0);
 }
-{ // hapiste üçüncü başarısız atışta ücret ödenip çıkılır
+{ // hapiste üçüncü başarısız atışta ücretsiz çıkılır, zar kadar ilerlenir
   const g = at(10, [1, 2]); g.cur.jail = 3; g.act('p0', { a: 'roll' }, 0);
-  assert.equal(g.cur.jail, 0); assert.equal(g.cur.pos, 13); assert.equal(g.cur.cash, 14.5e6);
+  assert.equal(g.cur.jail, 0); assert.equal(g.cur.pos, 13); assert.equal(g.cur.cash, 15e6);
+  const k = at(10, [1, 2]); k.cur.jail = 2; k.act('p0', { a: 'roll' }, 0); assert.equal(k.cur.jail, 3); assert.equal(k.cur.pos, 10); assert.equal(k.phase, 'end');
 }
 { // borç mülk satılınca kendiliğinden ödenir
   const g = at(35, [1, 3]); g.props = { 39: { owner: 'p1', h: 0, m: false }, 37: { owner: 'p0', h: 0, m: false } }; g.cur.cash = 1e5;

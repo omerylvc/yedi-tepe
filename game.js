@@ -391,7 +391,7 @@ export class Game {
         this.say(`${p.name}: ${x} + ${y} attı`, p.id, [['Kim', p.name], ['Zar', `${x} + ${y} = ${x + y}`], ['Nereden attı', BOARD[p.pos].name], ...(x === y ? [['Not', 'Çift attı']] : [])]);
         if (p.jail) {
           if (x === y) { p.jail = 0; this.say(`${p.name} çift attı, hapisten çıktı.`, p.id); }
-          else if (++p.jail > 3) { this.owe([{ to: null, amount: JAIL_FEE, tag: 'hapis ücreti', why: 'Üç denemede çift atamadı' }], 'jail'); return null; }
+          else if (++p.jail > 3) { p.jail = 0; this.say(`${p.name} hapisten ücretsiz çıktı`, p.id, [['Kim', p.name], ['Neden', 'Üçüncü denemesiydi']]); }
           else { this.phase = 'end'; return null; }
         } else if (x === y) {
           if (++this.doubles === 3) { this.how.push('üst üste üç çift attı'); this.toJail(p); return null; }
