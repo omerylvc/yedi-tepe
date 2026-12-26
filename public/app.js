@@ -54,7 +54,7 @@ function loadClips() {
 function clip(k, spare) {
   const c = clips[k]; if (!c?.buf) return spare();
   try { playing?.stop(); } catch {}
-  const v = ac.createGain(); v.gain.value = c.vol; playing = ac.createBufferSource(); playing.buffer = c.buf; playing.connect(v).connect(ac.destination); playing.start(0, c.from);
+  const v = ac.createGain(); v.gain.value = c.vol; playing = ac.createBufferSource(); playing.buffer = c.buf; playing.connect(v).connect(ac.destination); const cut = B.CUT[k]; if (cut) playing.start(0, ...cut); else playing.start(0, c.from);
 }
 function note(f, at = 0, len = .12, type = 'triangle', vol = .16) {
   const t = ac.currentTime + at, o = ac.createOscillator(), v = ac.createGain();
@@ -70,6 +70,8 @@ const SOUND = {
   kart: () => { note(660, 0, .1); note(880, .1, .1); note(1100, .2, .2); },
   ev: () => { note(200, 0, .07, 'square', .1); note(200, .15, .07, 'square', .1); note(600, .32, .2); },
   sira: () => { note(784, 0, .14); note(1047, .14, .3); },
+  bakiye: () => clip('bakiye', SOUND.odeme),
+  korna: () => clip('korna', () => { note(370, 0, .18, 'square', .08); note(466, .2, .3, 'square', .08); }),
   iflas: () => clip('iflas', () => [392, 330, 262, 196].forEach((f, i) => note(f, i * .2, .3))),
   kazan: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => note(f, i * .14, .3)),
 };
@@ -252,7 +254,9 @@ function render(prev) {
       sound('iflas'); const c = clips.iflas; // son iflasta önce iflas sesi, bitince kazanma ezgisi
       if (g.phase === 'over') setTimeout(() => sound('kazan'), c?.buf ? (c.buf.duration - c.from) * 1000 : 1200);
     }
+    else if (g.events.some(e => e.t === 'bakiye')) sound('bakiye'); // parası yetmedi; ağır ödeme sesiyle üst üste binmez
     else if (g.events.some(e => e.t === 'agir')) sound('agir', g.events.find(e => e.t === 'agir').r);
+    else if (g.events.some(e => e.t === 'korna')) sound('korna');
     else if (g.events.some(e => e.t === 'pay')) sound(g.events.some(e => e.t === 'pay' && e.to === me) ? 'para' : 'odeme');
     else if (built(prev.game, g)) sound('ev');
     else if (mine && prev.game.turn !== me) sound('sira');

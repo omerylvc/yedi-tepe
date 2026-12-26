@@ -77,6 +77,7 @@ export class Game {
   }
   land() {
     const p = this.cur, i = p.pos, sq = BOARD[i];
+    if (sq.effect === 'dolmus') this.emit({ t: 'korna' });
     if (sq.price) {
       const o = this.props[i];
       if (!o) { this.phase = 'buy'; return; }
@@ -172,6 +173,7 @@ export class Game {
     while (this.debts.length) {
       const d = this.debts[0];
       if (p.cash < d.amount) {
+        if (this.phase !== 'debt') this.emit({ t: 'bakiye' });
         if (this.phase !== 'debt') this.say(`${p.name}: ${short(d.amount)} borcu var`, p.id, [['Kim', p.name], ['Kime', d.to ? this.find(d.to).name : 'Banka'], ['Borç', tl(d.amount)], ['Eksik para', tl(d.amount - p.cash)], ['Neden', d.why ?? 'Çektiği kart'], ['Nasıl geldi', this.came()]]);
         this.phase = 'debt'; return;
       }

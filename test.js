@@ -144,6 +144,11 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
 { // ağır ödeme sesi: otelde ve 5 milyonda çalar, küçük kirada çalmaz
   for (const [sq, h, want] of [[1, 5, 1], [39, 3, 1], [39, 0, 0], [1, 4, 0]]) { const g = at((sq + 37) % 40, [1, 2]); g.props = { [sq]: { owner: 'p1', h, m: false } }; g.cur.cash = 1e8; g.act('p0', { a: 'roll' }, 0); assert.equal(g.events.filter(e => e.t === 'agir').length, want, sq + ':' + h); }
 }
+{ // yetersiz bakiye yalnız para yetmeyince bir kez; korna Dolmuş Durağı'nda
+  const n = (g, t) => g.events.filter(e => e.t === t).length;
+  for (const [cash, want] of [[1e5, 1], [1e8, 0]]) { const g = at(36, [1, 2]); g.props = { 39: { owner: 'p1', h: 3, m: false }, 1: { owner: 'p0', h: 0, m: false } }; g.cur.cash = cash; g.act('p0', { a: 'roll' }, 0); if (want) g.act('p0', { a: 'mortgage', sq: 1 }, 0); assert.equal(n(g, 'bakiye'), want); assert.equal(n(g, 'korna'), 0); }
+  const g = at(22, [1, 2]); g.act('p0', { a: 'roll' }, 0); assert.equal(g.cur.pos, 25); assert.equal(n(g, 'korna'), 1);
+}
 { // süre ekleme: son 30 saniyede, başkası, turda toplam bir kez
   const g = at(0, [1, 2]); g.deadline = 200e3; const ext = (p, t) => g.act(p, { a: 'extend' }, t);
   assert(ext('p1', 0)); assert(ext('p1', 169e3)); assert(ext('p0', 170e3)); assert.equal(ext('p1', 170e3), null); assert.equal(g.deadline, 260e3);
