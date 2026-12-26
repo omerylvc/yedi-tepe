@@ -193,7 +193,7 @@ function buildBoard() {
     return `<button class="cell ${sideOf(i)}" id="c${i}" data-do="cell" data-v="${i}" style="grid-area:${r}/${c};--g:${q.group ? GROUPS[q.group].color : 'transparent'}" aria-label="${q.name}">${q.group ? '<span class="bar"></span>' : ''}<span class="txt">${q.icon ? `<em>${q.icon}</em>` : ''}<span>${q.name.replace(' Durağı', '').replace('Gelir Vergisi', 'Gelir V.').replace('Lüks Vergisi', 'Lüks V.')}</span>${q.group ? `<small>${short(q.price)}</small>` : ''}</span></button>`;
   }).join(''));
 }
-const tint = c => `rgb(${[1, 3, 5].map(i => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * .26))})`;
+const tint = c => `rgb(${[1, 3, 5].map(i => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * .58))})`;
 function drawCells(g) {
   $('#board').classList.toggle('choosing', g.phase === 'dolmus' && g.turn === me);
   BOARD.forEach((q, i) => {
