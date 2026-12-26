@@ -271,7 +271,7 @@ export class Game {
     if (a.a === 'extend') {
       if (p === this.cur) return 'Süreyi sana ancak diğer oyuncular ekleyebilir.';
       if ((this.given ??= []).length) return 'Bu tura zaten 1 dakika eklendi.';
-      if (this.deadline - now > 60e3) return 'Son bir dakikaya girince ekleyebilirsin.';
+      if (this.deadline - now > 30e3) return 'Son 30 saniyeye girince ekleyebilirsin.';
       this.given.push(p.id); this.deadline = Math.max(this.deadline, now) + 60e3;
       this.emit({ t: 'extend', from: p.id, to: this.cur.id });
       this.say(`${p.name} → ${this.cur.name}: +1 dakika`, p.id);
