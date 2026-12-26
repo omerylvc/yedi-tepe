@@ -107,7 +107,7 @@ function home() {
   ${homeErr ? `<p role="alert" style="color:var(--red-d);font-weight:600">${esc(homeErr)}</p>` : ''}
   ${code ? `<button class="main">${esc(code)} odasına katıl</button><button type="button" data-do="fresh">Başka bir oda aç</button>`
     : `<button type="button" class="main" data-do="create">Oda oluştur</button><div class="row"><input id="code" class="grow" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off"><button>Odaya katıl</button></div>`}
-  </form>${scene('g')}<p class="mark">omeryalvacofficial</p>`;
+  </form>${scene('a')}<p class="mark">omeryalvacofficial</p>`;
 }
 function name() {
   const n = $('#name').value.trim();
@@ -134,7 +134,7 @@ function lobby() {
   <b>Tur süresi (dakika)</b><div class="opts small">${opt('minutes', B.TURN_MINUTES, x => x)}</div>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
     : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
-  <button data-do="leave">Odadan ayrıl</button></div>${scene('g')}<p class="mark">omeryalvacofficial</p>`;
+  <button data-do="leave">Odadan ayrıl</button></div>${scene('b')}<p class="mark">omeryalvacofficial</p>`;
 }
 
 // ---------- tahta ----------
@@ -180,7 +180,7 @@ const turnTo = (n, spin = 0) => `rotateX(-22deg) rotateY(24deg) rotateX(${FACE[n
 const die = n => `<div class="die" role="img" aria-label="${n}"><div class="cube" style="transform:${turnTo(n)}">${[1, 2, 3, 4, 5, 6].map(face).join('')}</div></div>`;
 function centerHtml(g) {
   const c = g.card;
-  return `${scene('m')}<div class="logo">Yedi Tepe</div><div class="dice">${g.dice.map(die).join('')}</div>` + (c
+  return `${scene('c')}<div class="logo">Yedi Tepe</div><div class="dice">${g.dice.map(die).join('')}</div>` + (c
     ? `<div class="card ${c.deck}"><b>${c.deck === 'sans' ? 'Şans' : 'Kamu Fonu'}</b>${esc(c.text)}${c.money ? `<b class="${c.money > 0 ? 'plus' : 'minus'}">${c.money > 0 ? '+' : '−'}${tl(Math.abs(c.money))}</b>` : ''}</div>`
     : `<p class="last">${g.log.length ? logLine(g.log.at(-1), g.log.length - 1) : ''}</p>`);
 }
