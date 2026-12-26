@@ -241,6 +241,7 @@ function render(prev) {
   $('#offers').innerHTML = inc.map(t => `<button data-do="offer" data-v="${t.id}">${esc(P(t.from).name)} sana teklif verdi. Gör</button>`).join('') + out.map(t => `<button data-do="offer" data-v="${t.id}">${esc(P(t.to).name)} teklifini düşünüyor. Gör</button>`).join('');
   for (const e of g.events) {
     if (e.t === 'offer' && e.to === me) { toast(`${P(e.from).name} sana teklif verdi.`); navigator.vibrate?.(80); }
+    if (e.t === 'extend' && e.from !== me) toast(`${P(e.from).name} ${e.to === me ? 'sana' : P(e.to).name + ' için'} 1 dakika ekledi.`);
     if (e.t === 'rejected' && e.to === me) toast(`${P(e.from).name} teklifini reddetti.`);
     if (e.t === 'deal' && (e.to === me || e.from === me)) toast('Anlaşma tamam, takas yapıldı.');
     if (e.t === 'pay' && e.to === me) toast(`${P(e.from).name} sana ${tl(e.amount)} ödedi.`);
@@ -274,7 +275,8 @@ function drawAction(g) {
     if (can) b = [1e5, 5e5, 1e6].map((x, i) => btn(short(a.bid + x), 'bid', a.bid + x, i ? '' : 'main', a.bid + x > my.cash)).join('') + btn('Çekil', 'pass');
     else if (a.passed.includes(me)) p += '. Çekildin.';
   } else if (my.out) { h = 'İflas ettin'; p = `İzlemeye ve sohbete devam edebilirsin. Sıra: ${esc(cur.name)}`; }
-  else if (g.turn !== me) { h = `Sıra: ${esc(cur.name)}`; p = { roll: 'Zar atacak.', buy: `${sq.name} için karar veriyor.`, dolmus: 'Dolmuşla nereye gideceğini seçiyor.', debt: 'Borcunu ödemek için para arıyor.', end: 'Turunu bitirmek üzere.' }[g.phase]; }
+  else if (g.turn !== me) { h = `Sıra: ${esc(cur.name)}`; p = { roll: 'Zar atacak.', buy: `${sq.name} için karar veriyor.`, dolmus: 'Dolmuşla nereye gideceğini seçiyor.', debt: 'Borcunu ödemek için para arıyor.', end: 'Turunu bitirmek üzere.' }[g.phase];
+    if (!g.given.includes(me)) b = `<button id="extend" data-do="act" data-v="extend" hidden>${esc(cur.name)} için 1 dakika ekle</button>`; }
   else if (g.phase === 'roll') {
     h = my.jail ? 'Hapistesin' : 'Sıra sende'; if (my.jail) p = `Çift atarsan çıkarsın (${my.jail}. deneme, en fazla 3).`;
     b = btn('Zar at', 'act', 'roll', 'main') + (my.jail ? btn(`${short(B.JAIL_FEE)} öde, çık`, 'act', 'payjail', '', my.cash < B.JAIL_FEE) + (my.cards ? btn('Kartı kullan', 'act', 'usecard') : '') : '');
@@ -294,6 +296,7 @@ function clock() {
   const c = $('#clock'); if (g.phase === 'over') { c.textContent = ''; return; }
   if (g.phase === 'auction') { c.textContent = 'Artırma'; const a = $('#aclock'); if (a) a.textContent = left(g.auction.until) + ' sn'; c.className = ''; return; }
   const s = left(g.deadline); c.textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; c.className = s <= 20 ? 'low' : '';
+  const x = $('#extend'); if (x) x.hidden = s > 60 || s < 1; // yalnız son dakikada
 }
 setInterval(clock, 250);
 function badge() { $('#unread').hidden = !unread; $('#unread').textContent = unread > 9 ? '9+' : unread; }
@@ -367,7 +370,7 @@ function drawSheet() {
   else if (v === 'entry') { t = esc(arg.text); h = `<table class="info">${arg.info.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>${btn('Bütün geçmiş', 'sheet', 'log')}`; }
   else if (v === 'chat') { t = 'Sohbet'; h = '<div class="msgs" id="msgs"></div><form class="chatform" id="chatform"><input id="chatText" maxlength="300" placeholder="Mesaj yaz" aria-label="Mesaj" autocomplete="off"><button class="main">Gönder</button></form>'; }
   else if (v === 'menu') {
-    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. </li><li>Borcunu ödeyemezsen ev sat, ipotek et, takas yap ya da iflas et. Süren biterse bir tur daha hakkın var; o turda da ödemezsen iflas edersin, neyin varsa alacaklına geçer.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li>${g?.mul > 1 ? `<li>Hızlı oyun: kiralar ${g.mul} katı.</li>` : ''}<li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
+    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Sıradaki gecikirse, son dakikasında diğer oyuncuların her biri o tura bir kez 1 dakika ekleyebilir.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. </li><li>Borcunu ödeyemezsen ev sat, ipotek et, takas yap ya da iflas et. Süren biterse bir tur daha hakkın var; o turda da ödemezsen iflas edersin, neyin varsa alacaklına geçer.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li>${g?.mul > 1 ? `<li>Hızlı oyun: kiralar ${g.mul} katı.</li>` : ''}<li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
   } else if (v === 'quit') { t = 'İflas ediyor musun?'; const d = (g.phase === 'debt' && g.turn === me ? g.debts : P(me).owed)[0]?.to; h = `<p>Bütün paran ve mülklerin ${d ? esc(P(d).name) + ' oyuncusuna' : 'bankaya'} gider. Geri alınamaz; oyunu izlemeye devam edebilirsin.</p>${btn('Evet, iflas et', 'quit', '', 'main')}${btn('Vazgeç', 'close')}`; }
   $('#sheetBody').innerHTML = `<div class="head"><h2>${t}</h2><button data-do="close">Kapat</button></div>${h}`;
   if (v === 'chat') drawChat();

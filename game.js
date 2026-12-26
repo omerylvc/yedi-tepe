@@ -42,7 +42,7 @@ export class Game {
 
   beginTurn() {
     this.phase = 'roll'; this.doubles = 0; this.again = false; this.forceEnd = false;
-    this.debts = []; this.cont = null; this.how = [];
+    this.debts = []; this.cont = null; this.how = []; this.given = []; // given: bu tura süre ekleyenler
     this.deadline = this.now + this.turnMs;
     // Önceki turundan kalan borç, zar atmadan önce kapanır.
     const p = this.cur;
@@ -268,6 +268,15 @@ export class Game {
       if (!err) this.checkAuction();
       return err;
     }
+    if (a.a === 'extend') {
+      if (p === this.cur) return 'Süreyi sana ancak diğer oyuncular ekleyebilir.';
+      if ((this.given ??= []).includes(p.id)) return 'Bu tur için süre ekleme hakkını kullandın.';
+      if (this.deadline - now > 60e3) return 'Son bir dakikaya girince ekleyebilirsin.';
+      this.given.push(p.id); this.deadline = Math.max(this.deadline, now) + 60e3;
+      this.emit({ t: 'extend', from: p.id, to: this.cur.id });
+      this.say(`${p.name} → ${this.cur.name}: +1 dakika`, p.id);
+      return null;
+    }
     const own = this.ownAct(p, a);
     if (own !== undefined) { if (!own && this.phase === 'debt') this.settle(); return own; }
     if (p !== this.cur) return 'Sıra sende değil.';
@@ -456,6 +465,6 @@ export class Game {
   view() {
     const { players, props, phase, dice, deadline, trades, debts, winner, card, log, events } = this;
     const a = this.auction && { sq: this.auction.sq, bid: this.auction.bid, by: this.auction.by, passed: this.auction.passed, until: this.auction.until };
-    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, last: this.phase === 'debt' && this.cont === 'roll' };
+    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
   }
 }
