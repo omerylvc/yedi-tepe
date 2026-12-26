@@ -182,7 +182,7 @@ export class Game {
     if (c === 'roll') { this.phase = 'roll'; return; }
     if (c === 'square') this.afterSquare();
   }
-  bankrupt(p, creditorId) {
+  bankrupt(p, creditorId, why = 'Kendisi karar verdi') {
     const c = creditorId && this.find(creditorId);
     for (const [i, o] of Object.entries(this.props)) if (o.owner === p.id) {
       if (o.h) { p.cash += o.h * GROUPS[BOARD[i].group].house / 2; o.h = 0; }
@@ -195,7 +195,7 @@ export class Game {
     p.jail = 0; p.skip = false;
     this.trades = this.trades.filter(t => t.from !== p.id && t.to !== p.id);
     this.emit({ t: 'out', id: p.id });
-    this.say(`${p.name} iflas etti`, p.id, [['Kim', p.name], ['Mülkleri ve parası', c ? c.name + ' aldı' : 'Bankaya kaldı']]);
+    this.say(`${p.name} iflas etti`, p.id, [['Kim', p.name], ['Neden', why], ['Mülkleri ve parası', c ? c.name + ' aldı' : 'Bankaya kaldı']]);
     if (this.alive.length === 1) {
       this.phase = 'over'; this.winner = this.alive[0].id; this.debts = []; this.cont = null;
       this.trades = []; this.deadline = null;
@@ -429,11 +429,12 @@ export class Game {
     this.say(`${p.name} için süre doldu, sıra geçti.`, p.id);
     this.forceEnd = true; this.again = false;
     if (this.phase === 'buy') { this.startAuction(); this.checkAuction(); }
+    else if (this.phase === 'debt' && this.cont === 'roll') this.bankrupt(p, this.debts[0].to, 'Borcunu ikinci turda da ödemedi');
     else if (this.phase === 'debt') {
-      // Mülküne dokunulmaz, iflas ettirilmez: borcu sonraki turuna kalır, kararı kendisi verir.
+      // Mülkü kendiliğinden satılmaz: borcu için bir tur daha hakkı var, o turda da ödemezse iflas eder.
       p.owed = this.debts; this.debts = [];
       if (this.cont === 'jail') p.jail = 0;
-      this.say(`${p.name}: borcu sonraki tura kaldı`, p.id, [['Kim', p.name], ['Toplam borç', tl(p.owed.reduce((s, d) => s + d.amount, 0))], ['Neden', 'Süresi doldu'], ['Ne olacak', 'Sırası gelince önce bu borcu kapatır']]);
+      this.say(`${p.name}: borcu sonraki tura kaldı`, p.id, [['Kim', p.name], ['Toplam borç', tl(p.owed.reduce((s, d) => s + d.amount, 0))], ['Neden', 'Süresi doldu'], ['Ne olacak', 'Sırası gelince ödemezse iflas eder']]);
       this.nextTurn();
     } else this.nextTurn();
     return true;
@@ -442,6 +443,6 @@ export class Game {
   view() {
     const { players, props, phase, dice, deadline, trades, debts, winner, card, log, events } = this;
     const a = this.auction && { sq: this.auction.sq, bid: this.auction.bid, by: this.auction.by, passed: this.auction.passed, until: this.auction.until };
-    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id };
+    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, last: this.phase === 'debt' && this.cont === 'roll' };
   }
 }

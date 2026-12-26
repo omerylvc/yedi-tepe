@@ -123,13 +123,16 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
   assert.equal(l.text, 'P0 → P1: 6 mn kira'); assert.equal(d['Neden'], 'Beyoğlu kirası. Üzerinde 3 ev var');
   assert.equal(d['Nasıl geldi'], '2 + 3 zar attı, sonra dolmuşla geldi'); assert.equal(d['Kalan parası'], '9.000.000 ₺');
 }
-{ // borçlunun süresi dolunca mülkü satılmaz, iflas etmez; borç sonraki turuna kalır
+{ // borçlunun süresi dolunca mülkü satılmaz, borç sonraki turuna kalır; o turda da ödemezse iflas eder
   const g = at(35, [1, 3]); g.props = { 39: { owner: 'p1', h: 5, m: false }, 37: { owner: 'p0', h: 0, m: false } }; g.cur.cash = 1e5;
   g.act('p0', { a: 'roll' }, 0); assert.equal(g.phase, 'debt'); g.tick(1e6);
   assert.equal(g.turn, 1); assert.equal(g.find('p0').out, false); assert.equal(g.props[37].m, false); assert.equal(g.find('p0').owed[0].amount, 20e6);
   g.phase = 'end'; g.act('p1', { a: 'end' }, 1e6); g.phase = 'end'; g.act('p2', { a: 'end' }, 1e6);
-  assert.equal(g.cur.id, 'p0'); assert.equal(g.phase, 'debt'); g.cur.cash = 21e6; g.settle();
-  assert.equal(g.phase, 'roll'); assert.equal(g.cur.cash, 1e6);
+  assert.equal(g.cur.id, 'p0'); assert.equal(g.phase, 'debt'); assert.equal(g.view().last, true);
+  const b = structuredClone({ props: g.props, players: g.players, debts: g.debts });
+  g.cur.cash = 21e6; g.settle(); assert.equal(g.phase, 'roll'); assert.equal(g.cur.cash, 1e6); assert.equal(g.view().last, false);
+  Object.assign(g, b, { phase: 'debt', cont: 'roll' }); const had = g.find('p1').cash; g.tick(1e9);
+  assert.equal(g.find('p0').out, true); assert.equal(g.props[37].owner, 'p1'); assert.equal(g.find('p1').cash, had + 1e5); assert.equal(g.turn, 1); assert.equal(g.phase, 'roll');
 }
 assert.equal(BOARD.length, 40); assert.equal(BOARD.filter(s => s.type === 'il').length, 22);
 console.log(`Tamam: ${finished}/600 bot oyunu bitti, ortanca ${steps.sort((a, b) => a - b)[steps.length >> 1]} hamle. Görülen aşamalar:`, seen);

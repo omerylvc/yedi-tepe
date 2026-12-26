@@ -65,7 +65,7 @@ export const UTIL_MULT = [0, 4 * K, 10 * K];
 export const SALARY = 200 * K;
 export const JAIL_FEE = 50 * K;
 export const START_MONEY = [5, 10, 15, 20, 25, 30, 40].map(m => m * 1e6);
-export const TURN_MINUTES = [3, 4, 5, 7, 10];
+export const TURN_MINUTES = [1, 2, 3, 4, 5, 7, 10];
 export const AUCTION_SECONDS = 30;
 export const BID_STEP = 10 * K;
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 6;

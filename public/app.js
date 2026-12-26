@@ -131,7 +131,7 @@ function lobby() {
   <div class="box mypiece">${img(mine)}<p>Sana düşen piyon<b>${B.TOKENS[mine.token].name}</b></p></div>
   <div class="box">${host ? `<div><b>Başlangıç parası</b><p class="muted">15 milyon klasik dengedir. Az parayla mülk almak zorlaşır, çok parayla herkes hızla ev yapar.</p></div>
   <div class="opts">${opt('money', B.START_MONEY, x => `${x / 1e6} mn ₺`)}</div>
-  <b>Tur süresi</b><div class="opts five">${opt('minutes', B.TURN_MINUTES, x => `${x} dk`)}</div>
+  <b>Tur süresi (dakika)</b><div class="opts small">${opt('minutes', B.TURN_MINUTES, x => x)}</div>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
     : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
   <button data-do="leave">Odadan ayrıl</button></div>${scene('g')}<p class="mark">omeryalvacofficial</p>`;
@@ -230,7 +230,7 @@ function drawAction(g) {
     b = btn('Satın al', 'act', 'buy', 'main', my.cash < sq.price) + btn('Alma, artırmaya çıkar', 'act', 'decline');
   } else if (g.phase === 'dolmus') { h = 'Dolmuş kalkıyor!'; p = 'Tahtada gitmek istediğin kareye dokun.'; b = btn('Burada kal', 'ride', cur.pos); }
   else if (g.phase === 'debt') {
-    const d = g.debts[0]; h = `${tl(d.amount)} borcun var`; p = `${d.to ? esc(P(d.to).name) + ' oyuncusuna' : 'Bankaya'}. Eksik: <b>${tl(d.amount - my.cash)}</b>. Ev sat, ipotek et ya da teklif ver; para yetince borç kendiliğinden ödenir.`;
+    const d = g.debts[0]; h = `${tl(d.amount)} borcun var`; p = `${d.to ? esc(P(d.to).name) + ' oyuncusuna' : 'Bankaya'}. Eksik: <b>${tl(d.amount - my.cash)}</b>. Ev sat, ipotek et ya da teklif ver; para yetince borç kendiliğinden ödenir. <b>${g.last ? 'Son şansın: süre bitince iflas edersin.' : 'Süre biterse bir tur daha hakkın var.'}</b>`;
     b = btn('Mülklerimden para bul', 'sheet', 'mine', 'main') + btn('İflas et', 'sheet', 'quit', 'danger');
   } else { h = 'Hamlen tamam'; b = btn('Turu bitir', 'act', 'end', 'main'); }
   $('#action').innerHTML = `<div><h2>${h}</h2>${p ? `<p>${p}</p>` : ''}</div>${b ? `<div class="btns">${b}</div>` : ''}`;
@@ -314,7 +314,7 @@ function drawSheet() {
   else if (v === 'entry') { t = esc(arg.text); h = `<table class="info">${arg.info.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>${btn('Bütün geçmiş', 'sheet', 'log')}`; }
   else if (v === 'chat') { t = 'Sohbet'; h = '<div class="msgs" id="msgs"></div><form class="chatform" id="chatform"><input id="chatText" maxlength="300" placeholder="Mesaj yaz" aria-label="Mesaj" autocomplete="off"><button class="main">Gönder</button></form>'; }
   else if (v === 'menu') {
-    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. Borcun varsa sonraki turuna kalır; mülkünü satmaya ya da iflas etmeye sen karar verirsin.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li><li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
+    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. </li><li>Borcunu ödeyemezsen ev sat, ipotek et, takas yap ya da iflas et. Süren biterse bir tur daha hakkın var; o turda da ödemezsen iflas edersin, neyin varsa alacaklına geçer.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li><li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
   } else if (v === 'quit') { t = 'İflas ediyor musun?'; const d = (g.phase === 'debt' && g.turn === me ? g.debts : P(me).owed)[0]?.to; h = `<p>Bütün paran ve mülklerin ${d ? esc(P(d).name) + ' oyuncusuna' : 'bankaya'} gider. Geri alınamaz; oyunu izlemeye devam edebilirsin.</p>${btn('Evet, iflas et', 'quit', '', 'main')}${btn('Vazgeç', 'close')}`; }
   $('#sheetBody').innerHTML = `<div class="head"><h2>${t}</h2><button data-do="close">Kapat</button></div>${h}`;
   if (v === 'chat') drawChat();
