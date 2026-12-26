@@ -92,7 +92,7 @@ function home() {
   ${homeErr ? `<p role="alert" style="color:var(--red-d);font-weight:600">${esc(homeErr)}</p>` : ''}
   ${code ? `<button class="main">${esc(code)} odasına katıl</button><button type="button" data-do="fresh">Başka bir oda aç</button>`
     : `<button type="button" class="main" data-do="create">Oda oluştur</button><div class="row"><input id="code" class="grow" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off"><button>Odaya katıl</button></div>`}
-  </form>${SKY}`;
+  </form>${SKY}<p class="mark">omeryalvacofficial</p>`;
 }
 function name() {
   const n = $('#name').value.trim();
@@ -118,7 +118,7 @@ function lobby() {
   <label>Tur süresi<select id="minutes">${opt(B.TURN_MINUTES, S.settings.minutes, x => x + ' dakika')}</select></label>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
     : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
-  <button data-do="leave">Odadan ayrıl</button></div>${SKY}`;
+  <button data-do="leave">Odadan ayrıl</button></div>${SKY}<p class="mark">omeryalvacofficial</p>`;
 }
 document.addEventListener('change', e => { if (e.target.id === 'money' || e.target.id === 'minutes') send({ t: 'settings', money: +$('#money').value, minutes: +$('#minutes').value }); });
 
