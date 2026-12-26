@@ -18,7 +18,7 @@ button.ghost { background: none; box-shadow: none; color: #fff; }
 h1, h2, h3, p { margin: 0; }
 .muted { color: var(--soft); }
 .tok { display: inline-grid; place-items: center; border-radius: 50%; background: #fff; border: 3px solid var(--c); width: 34px; height: 34px; flex: none; }
-.tok { overflow: hidden; background: color-mix(in srgb, var(--c) 16%, white); } .tok img { width: 112%; display: block; }
+.tok { overflow: hidden; background: #eef3f5; } .tok img { width: 112%; display: block; }
 
 /* giriş ve bekleme odası */
 .gate { min-height: 100dvh; isolation: isolate; display: grid; align-content: center; justify-items: center; gap: 22px; padding: 24px 18px 90px; background: #0d2f45; color: #fff; position: relative; overflow: hidden; }
@@ -26,7 +26,7 @@ h1, h2, h3, p { margin: 0; }
 .gate > * { z-index: 1; } .gate > .scene { z-index: 0; }
 .gate { grid-template-columns: minmax(0, 1fr); } .gate > div:first-child:not(.box) { position: relative; z-index: 2; pointer-events: none; }
 .gate .sub { margin: 14px auto 0; }
-.gate > div:has(.lineup) + .box { padding-top: 36px; }
+#home > .box { padding-top: 36px; }
 .lineup { display: flex; justify-content: center; margin: 10px 0 -36px; } .lineup img { width: min(15.5vw, 88px); margin: 0 -2px; filter: drop-shadow(0 8px 7px #0009); } .lineup img:nth-child(odd) { transform: translateY(7px); }
 .gate h1 { font: 800 clamp(52px, 15vw, 88px)/.9 var(--cond); letter-spacing: -.01em; text-align: center; }
 .gate .sub { text-align: center; max-width: 30ch; opacity: .9; }
@@ -72,7 +72,7 @@ h1, h2, h3, p { margin: 0; }
 .cell .txt { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: .4cqw; text-align: center; }
 .cell em { font-style: normal; font-size: 3.6cqw; line-height: 1; } .cell small { font-weight: 500; font-size: 2.1cqw; }
 .cell.bottom { flex-direction: column; } .cell.top { flex-direction: column-reverse; } .cell.left { flex-direction: row-reverse; } .cell.right { flex-direction: row; }
-.cell.top .bar, .cell.bottom .bar { height: 19%; } .cell.left .bar, .cell.right .bar { width: 19%; flex-direction: column; }
+.cell .bar { flex: 0 0 3.4cqw; align-self: stretch; } .cell.left .bar, .cell.right .bar { flex-direction: column; }
 .cell.top .txt, .cell.bottom .txt { writing-mode: vertical-rl; transform: rotate(180deg); flex-direction: column; }
 .cell.top .txt em, .cell.bottom .txt em { writing-mode: horizontal-tb; transform: rotate(180deg); }
 .cell.left .txt, .cell.right .txt { flex-direction: column; }
@@ -116,7 +116,7 @@ h1, h2, h3, p { margin: 0; }
 #sideLog { display: none; }
 
 /* derinlik: masa, eğik ve kalın tahta, ayakta duran piyonlar */
-body:has(#game:not([hidden])) { background: radial-gradient(120% 70% at 50% 30%, #1f6a7d, #0b2c3c 75%) fixed; }
+body.playing { background: radial-gradient(120% 70% at 50% 30%, #1f6a7d, #0b2c3c 75%) fixed; }
 #game { --tilt: 17deg; min-height: 100dvh; grid-template-rows: auto auto auto 1fr; }
 #top { background: linear-gradient(#154a62, #0b2f42); box-shadow: 0 3px 10px #0007; position: relative; z-index: 4; }
 .pl { background: linear-gradient(#fff, #e3edf0); box-shadow: 0 3px 0 #7f9ba7, 0 6px 10px #0005; } .pl.now { box-shadow: inset 0 0 0 3px var(--c), 0 3px 0 #7f9ba7, 0 0 14px 2px var(--c); }
@@ -126,7 +126,8 @@ body:has(#game:not([hidden])) { background: radial-gradient(120% 70% at 50% 30%,
 #board::after { content: ''; position: absolute; left: -1.6cqw; right: -1.6cqw; top: calc(100% + 1.6cqw); height: 5cqw; transform-origin: 50% 0; transform: rotateX(-90deg); background: linear-gradient(#e0b257 0 8%, #6b3f20 9%, #3a2010); border-radius: 0 0 1.5cqw 1.5cqw; }
 .cell { background: linear-gradient(160deg, #fff, var(--own, #f1ece0)); box-shadow: inset 0 .25cqw .2cqw #fff, inset 0 -.35cqw .4cqw #0002; }
 .cell.owned { background: linear-gradient(160deg, #fff, var(--own) 45%); }
-.cell .bar { background: linear-gradient(140deg, color-mix(in srgb, var(--g) 65%, white), var(--g) 45%, color-mix(in srgb, var(--g) 75%, black)); box-shadow: 0 0 .5cqw #0006; }
+/* color-mix ve yüzde yükseklik eski telefon tarayıcılarında çalışmıyor, şerit kayboluyor */
+.cell .bar { background-color: var(--g); background-image: linear-gradient(140deg, #ffffff59, #fff0 45%, #00000040); box-shadow: 0 0 .5cqw #0006; }
 .cell em { filter: drop-shadow(0 .4cqw .3cqw #0005); }
 .hs { width: 1.5cqw; height: 1.5cqw; border: 0; background: linear-gradient(135deg, #7be08f 45%, #1c7d3b 55%); box-shadow: 0 0 0 .2cqw #fff, .3cqw .5cqw .3cqw #0008; } .hs.hotel { background: linear-gradient(135deg, #ff8a78 45%, #a81d14 55%); }
 #center { background: #0d2f45; box-shadow: inset 0 0 3cqw #0009; }
@@ -171,7 +172,7 @@ input[type=range] { width: 100%; height: 34px; accent-color: var(--red); } .cash
   #players, #players[data-n] { grid-area: 2 / 2; grid-template-columns: 1fr 1fr; padding: 0; }
   #panel { grid-area: 3 / 2; position: static; padding: 0; align-content: start; }
   .pl { min-height: 48px; } .pl b, .pl i { font-size: 17px; } .pl .tok { width: 34px; height: 34px; }
-  .cell { font-size: 1.75cqw; } .cell small { font-size: 1.55cqw; }
+  .cell { font-size: 1.75cqw; } .cell .bar { flex-basis: 2.6cqw; } .cell small { font-size: 1.55cqw; }
   .cell.top .txt, .cell.bottom .txt { writing-mode: horizontal-tb; transform: none; } .cell.top .txt em, .cell.bottom .txt em { transform: none; }
   #sideLog { display: block; max-height: 32dvh; overflow: auto; }
   dialog { margin: auto; border-radius: 18px; }

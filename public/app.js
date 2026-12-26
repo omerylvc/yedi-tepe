@@ -143,7 +143,7 @@ async function play(m) {
 }
 
 // ---------- giriş ----------
-function show(id) { for (const x of ['home', 'lobby', 'game']) $('#' + x).hidden = x !== id; }
+function show(id) { for (const x of ['home', 'lobby', 'game']) $('#' + x).hidden = x !== id; document.body.classList.toggle('playing', id === 'game'); }
 function home() {
   show('home'); closeSheet(); const code = urlCode();
   $('#home').innerHTML = `<div><h1>Yedi Tepe</h1><p class="sub">İstanbul'un ilçelerini al, kira topla, arkadaşlarını iflas ettir.</p>${LINEUP}</div>
@@ -193,13 +193,14 @@ function buildBoard() {
     return `<button class="cell ${sideOf(i)}" id="c${i}" data-do="cell" data-v="${i}" style="grid-area:${r}/${c};--g:${q.group ? GROUPS[q.group].color : 'transparent'}" aria-label="${q.name}">${q.group ? '<span class="bar"></span>' : ''}<span class="txt">${q.icon ? `<em>${q.icon}</em>` : ''}<span>${q.name.replace(' Durağı', '').replace('Gelir Vergisi', 'Gelir V.').replace('Lüks Vergisi', 'Lüks V.')}</span>${q.group ? `<small>${short(q.price)}</small>` : ''}</span></button>`;
   }).join(''));
 }
+const tint = c => `rgb(${[1, 3, 5].map(i => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * .26))})`;
 function drawCells(g) {
   $('#board').classList.toggle('choosing', g.phase === 'dolmus' && g.turn === me);
   BOARD.forEach((q, i) => {
     const el = $('#c' + i), o = g.props[i], c = o && P(o.owner).color;
     el.classList.toggle('owned', !!o); el.classList.toggle('mort', !!o?.m); el.classList.add('pickable');
     el.style.setProperty('--oc', c || 'transparent');
-    if (o) el.style.setProperty('--own', `color-mix(in srgb, ${c} 26%, white)`); else el.style.removeProperty('--own');
+    if (o) el.style.setProperty('--own', tint(c)); else el.style.removeProperty('--own');
     if (q.group) el.querySelector('.bar').innerHTML = !o ? '' : o.h === 5 ? '<i class="hs hotel"></i>' : '<i class="hs"></i>'.repeat(o.h);
   });
 }
