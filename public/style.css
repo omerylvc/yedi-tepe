@@ -90,9 +90,9 @@ h1, h2, h3, p { margin: 0; }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } }
 #tokens { position: absolute; inset: 0; pointer-events: none; }
 /* figürün tabanı (görselin %75'i) karenin ortasına basar */
-.piece { position: absolute; width: 11.5cqw; aspect-ratio: 1; transform: translate(-50%, -75%); transition: left .13s linear, top .13s linear; filter: drop-shadow(0 .5cqw .5cqw #0007); }
-.piece img { width: 100%; display: block; } .piece.me { width: 14cqw; }
-.piece.me::after { content: 'SEN'; position: absolute; left: 50%; bottom: 97%; transform: translateX(-50%); font: 800 max(10px, 2.1cqw)/1.35 var(--cond); padding: 0 .5em; color: #fff; background: var(--c); border: 1.5px solid #fff; border-radius: 5px; animation: hop .9s infinite alternate ease-in-out; }
+.piece { position: absolute; width: 7.6cqw; aspect-ratio: 1; transform: translate(-50%, -75%); transition: left .13s linear, top .13s linear; filter: drop-shadow(0 .5cqw .5cqw #0007); }
+.piece img { width: 100%; display: block; } .piece.me { width: 9cqw; }
+.piece.me::after { content: 'SEN'; position: absolute; left: 50%; bottom: 97%; transform: translateX(-50%); font: 800 max(9px, 1.7cqw)/1.3 var(--cond); padding: 0 .5em; color: #fff; background: var(--c); border: 1.5px solid #fff; border-radius: 5px; animation: hop .9s infinite alternate ease-in-out; }
 /* üst sırada etiket oyuncu paralarını kapatmasın diye alta iner */
 .piece.me.low::after { bottom: auto; top: 99%; }
 @keyframes hop { to { margin-bottom: 1cqw; } }

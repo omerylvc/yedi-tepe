@@ -114,7 +114,7 @@ function lobby() {
   <div class="row"><button class="grow" data-do="wa">WhatsApp'a at</button><button class="grow" data-do="copy">Linki kopyala</button></div></div>
   <div class="box"><ul class="seats">${S.players.map(p => `<li class="${p.on ? '' : 'off'}">${tok(p)}${esc(p.name)}${p.id === S.host ? '<small>Oda sahibi</small>' : host && !p.on ? `<button data-do="drop" data-v="${p.id}">Çıkar</button>` : p.on ? '' : '<small>bağlı değil</small>'}</li>`).join('')}</ul></div>
   <div class="box mypiece">${img(mine)}<p>Sana düşen piyon<b>${B.TOKENS[mine.token].name}</b></p></div>
-  <div class="box">${host ? `<div><b>Başlangıç parası</b><p class="muted">15 milyon klasik oyun. Az para daha kısa, çok para daha uzun oyun demek.</p></div>
+  <div class="box">${host ? `<div><b>Başlangıç parası</b><p class="muted">15 milyon klasik dengedir. Az parayla mülk almak zorlaşır, çok parayla herkes hızla ev yapar.</p></div>
   <div class="opts">${opt('money', B.START_MONEY, x => `${x / 1e6} mn ₺`)}</div>
   <b>Tur süresi</b><div class="opts five">${opt('minutes', B.TURN_MINUTES, x => `${x} dk`)}</div>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
