@@ -42,7 +42,7 @@ export class Game {
 
   beginTurn() {
     this.phase = 'roll'; this.doubles = 0; this.again = false; this.forceEnd = false;
-    this.debts = []; this.cont = null; this.how = []; this.given = []; // given: bu tura süre ekleyenler
+    this.debts = []; this.cont = null; this.how = []; this.given = []; // given: bu tura süre ekleyen (turda tek hak)
     this.deadline = this.now + this.turnMs;
     // Önceki turundan kalan borç, zar atmadan önce kapanır.
     const p = this.cur;
@@ -270,7 +270,7 @@ export class Game {
     }
     if (a.a === 'extend') {
       if (p === this.cur) return 'Süreyi sana ancak diğer oyuncular ekleyebilir.';
-      if ((this.given ??= []).includes(p.id)) return 'Bu tur için süre ekleme hakkını kullandın.';
+      if ((this.given ??= []).length) return 'Bu tura zaten 1 dakika eklendi.';
       if (this.deadline - now > 60e3) return 'Son bir dakikaya girince ekleyebilirsin.';
       this.given.push(p.id); this.deadline = Math.max(this.deadline, now) + 60e3;
       this.emit({ t: 'extend', from: p.id, to: this.cur.id });
