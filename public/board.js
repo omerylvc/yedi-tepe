@@ -68,6 +68,9 @@ export const START_MONEY = [5, 10, 15, 20, 25, 30, 40].map(m => m * 1e6);
 export const TURN_MINUTES = [1, 2, 3, 4, 5, 7, 10];
 // Hızlı oyun: herkes hazır mülklerle başlar, kiralar katlanır.
 export const QUICK = { deal: 4, mul: 3 };
+// Otel kirası ya da bu tutarı bulan ödemede ses kayıtlarından biri rastgele çalar.
+export const HEAVY = 500 * K;
+export const HEAVY_CLIPS = ['agir-1', 'agir-2'];
 export const AUCTION_SECONDS = 30;
 export const BID_STEP = 10 * K;
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 6;

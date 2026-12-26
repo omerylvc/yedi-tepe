@@ -41,7 +41,21 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.
 
 // ---------- ses ---------- (dosya yok, tarayıcı üretir)
 let muted = store.get('sessiz') === '1', ac;
-document.addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); } catch {} });
+document.addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); loadClips(); } catch {} });
+const clips = {}; let playing;
+function loadClips() {
+  for (const k of B.HEAVY_CLIPS) clips[k] ??= fetch(`ses/${k}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => {
+    // Kayıtların yüksekliği farklı; hepsini benzer seviyeye getir.
+    const d = buf.getChannelData(0); let s = 0, top = 0; for (const x of d) { s += x * x; top = Math.max(top, Math.abs(x)); }
+    const from = Math.max(0, d.findIndex(x => Math.abs(x) > top * .15) / buf.sampleRate - .05); // baştaki sessizliği atla
+    return (clips[k] = { buf, from, vol: Math.min(.18 / Math.sqrt(s / d.length || 1), .95 / (top || 1)) });
+  }).catch(() => { delete clips[k]; });
+}
+function clip(k) {
+  const c = clips[k]; if (!c?.buf) return SOUND.odeme();
+  try { playing?.stop(); } catch {}
+  const v = ac.createGain(); v.gain.value = c.vol; playing = ac.createBufferSource(); playing.buffer = c.buf; playing.connect(v).connect(ac.destination); playing.start(0, c.from);
+}
 function note(f, at = 0, len = .12, type = 'triangle', vol = .16) {
   const t = ac.currentTime + at, o = ac.createOscillator(), v = ac.createGain();
   o.type = type; o.frequency.value = f; v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
@@ -51,6 +65,7 @@ const SOUND = {
   zar: () => { for (let i = 0; i < 9; i++) note(170 + Math.random() * 260, i * i * .013, .05, 'square', .07); },
   adim: () => note(520, 0, .05, 'triangle', .07),
   para: () => { note(988, 0, .09); note(1319, .08, .28); },
+  agir: r => clip(B.HEAVY_CLIPS[Math.floor(r * B.HEAVY_CLIPS.length)]),
   odeme: () => { note(440, 0, .12); note(311, .1, .25); },
   kart: () => { note(660, 0, .1); note(880, .1, .1); note(1100, .2, .2); },
   ev: () => { note(200, 0, .07, 'square', .1); note(200, .15, .07, 'square', .1); note(600, .32, .2); },
@@ -58,7 +73,7 @@ const SOUND = {
   iflas: () => [392, 330, 262, 196].forEach((f, i) => note(f, i * .2, .3)),
   kazan: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => note(f, i * .14, .3)),
 };
-const sound = k => { if (!muted && ac?.state === 'running' && !document.hidden) SOUND[k](); };
+const sound = (k, x) => { if (!muted && ac?.state === 'running' && !document.hidden) SOUND[k](x); };
 function drawMute() { const b = $('#muteBtn'); b.textContent = muted ? '🔇' : '🔊'; b.classList.toggle('off', muted); b.setAttribute('aria-label', muted ? 'Sesi aç' : 'Sesi kapat'); }
 drawMute();
 
@@ -234,6 +249,7 @@ function render(prev) {
   if (prev?.game) {
     if (g.phase === 'over' && prev.game.phase !== 'over') sound('kazan');
     else if (g.events.some(e => e.t === 'out')) sound('iflas');
+    else if (g.events.some(e => e.t === 'agir')) sound('agir', g.events.find(e => e.t === 'agir').r);
     else if (g.events.some(e => e.t === 'pay')) sound(g.events.some(e => e.t === 'pay' && e.to === me) ? 'para' : 'odeme');
     else if (built(prev.game, g)) sound('ev');
     else if (mine && prev.game.turn !== me) sound('sira');
@@ -359,7 +375,7 @@ function drawChat() { const m = $('#msgs'); m.innerHTML = chat.map(c => `<p><b s
 // ---------- tıklamalar ----------
 const DO = {
   create() { const n = name(); if (n) enter({ t: 'create', name: n }); },
-  mute() { muted = !muted; store.set('sessiz', muted ? '1' : null); drawMute(); sound('para'); },
+  mute() { muted = !muted; if (muted) try { playing?.stop(); } catch {} store.set('sessiz', muted ? '1' : null); drawMute(); sound('para'); },
   resume() { const { code } = saved(); history.replaceState(null, '', '?oda=' + code); enter(join({ code, key: store.get('anahtar-' + code) })); },
   fresh() { homeErr = ''; history.replaceState(null, '', location.pathname); home(); },
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },

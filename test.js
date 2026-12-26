@@ -141,5 +141,8 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
   const h = Game.load(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(JSON.parse(JSON.stringify(h.view())), JSON.parse(JSON.stringify(g.view())));
   h.shift(5000); assert.equal(h.deadline, 65000); assert.equal(h.act(h.cur.id, { a: 'roll' }, 5000), null);
 }
+{ // ağır ödeme sesi: otelde ve 5 milyonda çalar, küçük kirada çalmaz
+  for (const [sq, h, want] of [[1, 5, 1], [39, 3, 1], [39, 0, 0], [1, 4, 0]]) { const g = at((sq + 37) % 40, [1, 2]); g.props = { [sq]: { owner: 'p1', h, m: false } }; g.cur.cash = 1e8; g.act('p0', { a: 'roll' }, 0); assert.equal(g.events.filter(e => e.t === 'agir').length, want, sq + ':' + h); }
+}
 assert.equal(BOARD.length, 40); assert.equal(BOARD.filter(s => s.type === 'il').length, 22);
 console.log(`Tamam: ${finished}/600 bot oyunu bitti, ortanca ${steps.sort((a, b) => a - b)[steps.length >> 1]} hamle. Görülen aşamalar:`, seen);
