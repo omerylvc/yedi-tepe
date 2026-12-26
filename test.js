@@ -1,7 +1,20 @@
 // Rastgele oynayan botlarla yüzlerce oyun; her hamleden sonra kurallar denetlenir.
 import assert from 'node:assert/strict';
 import { Game } from './game.js';
-import { BOARD, START_MONEY, groupSquares, ownable } from './public/board.js';
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+import { BOARD, GROUPS, START_MONEY, groupSquares, ownable, mortgageValue } from './public/board.js';
+
+// Botlar borçlarını böyle kapatır: önce evler, sonra ipotek.
+function liquidate(g, p, need) {
+  const mine = () => Object.keys(g.props).map(Number).filter(i => g.props[i].owner === p.id);
+  while (p.cash < need) {
+    const h = mine().filter(i => g.props[i].h).sort((a, b) => g.props[b].h - g.props[a].h)[0];
+    if (h !== undefined) { g.props[h].h--; p.cash += GROUPS[BOARD[h].group].house / 2; continue; }
+    const m = mine().filter(i => !g.props[i].m).sort((a, b) => BOARD[a].price - BOARD[b].price)[0];
+    if (m === undefined) return;
+    g.props[m].m = true; p.cash += mortgageValue(m);
+  }
+}
 
 function rng(seed) { // mulberry32
   return n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
@@ -25,13 +38,17 @@ function check(g) {
   }
   const held = g.players.reduce((s, p) => s + p.cards, 0);
   assert.equal(g.decks.sans.length + g.decks.fon.length + held, 32);
+  const l = g.log.at(-1); for (const r of l.info ?? []) assert(r.length === 2 && r.every(x => typeof x === 'string' && x && !/undefined|null|NaN/.test(x)), JSON.stringify(l));
   if (g.phase === 'debt') assert(g.cur.cash < g.debts[0].amount);
   assert.equal(g.phase === 'auction', !!g.auction);
   if (g.phase !== 'over') assert(!g.cur.out);
 }
 
+const SHARDS = 4;
+if (!isMainThread) { parentPort.postMessage(play(workerData)); process.exit(0); }
+function play(shard) {
 const seen = {}; const steps = []; let finished = 0;
-for (let seed = 1; seed <= 600; seed++) {
+for (let seed = 1 + shard; seed <= 600; seed += SHARDS) {
   const r = rng(seed * 7919), n = 2 + seed % 7, g = mk(n, seed, START_MONEY[seed % 7]);
   let now = 0, k = 0;
   for (; k < 6000 && g.phase !== 'over'; k++) {
@@ -47,7 +64,7 @@ for (let seed = 1; seed <= 600; seed++) {
     if (r(700) === 0) g.act(any.id, { a: 'quit' }, now);
     else if (r(60) === 0) { now += 700000; g.tick(now); }
     else if (g.phase === 'auction') g.act(any.id, r(2) ? { a: 'bid', amount: g.auction.bid + 1e5 * (1 + r(5)) } : { a: 'pass' }, now);
-    else if (g.phase === 'debt') { g.liquidate(p, g.debts[0].amount); if (g.act(p.id, { a: 'mortgage', sq: -1 }, now) !== null && g.phase === 'debt') { g.cur.cash >= g.debts[0].amount ? g.settle() : g.act(p.id, { a: 'quit' }, now); } }
+    else if (g.phase === 'debt') { liquidate(g, p, g.debts[0].amount); if (g.act(p.id, { a: 'mortgage', sq: -1 }, now) !== null && g.phase === 'debt') { g.cur.cash >= g.debts[0].amount ? g.settle() : g.act(p.id, { a: 'quit' }, now); } }
     else {
       const a = { roll: [{ a: 'roll' }, { a: 'roll' }, { a: 'payjail' }, { a: 'usecard' }], buy: [{ a: 'buy' }, { a: 'buy' }, { a: 'decline' }], dolmus: [{ a: 'ride', to: r(40) }], end: [{ a: 'end' }] }[g.phase];
       if (a) g.act(p.id, a[r(a.length)], now);
@@ -56,6 +73,11 @@ for (let seed = 1; seed <= 600; seed++) {
   }
   if (g.phase === 'over') { finished++; steps.push(k); assert.equal(g.alive.length, 1); }
 }
+return { seen, steps, finished };
+}
+const parts = await Promise.all([0, 1, 2, 3].map(s => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: s }); w.on('message', ok); w.on('error', no); })));
+const seen = {}, steps = parts.flatMap(p => p.steps), finished = parts.reduce((s, p) => s + p.finished, 0);
+for (const p of parts) for (const [k, v] of Object.entries(p.seen)) seen[k] = (seen[k] ?? 0) + v;
 for (const ph of ['roll', 'buy', 'dolmus', 'auction', 'debt', 'end']) assert(seen[ph] > 20, 'hiç görülmedi: ' + ph);
 
 // Elle kurulan durumlar
@@ -93,6 +115,21 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
   const g = at(35, [1, 3]); g.props = { 39: { owner: 'p1', h: 0, m: false }, 37: { owner: 'p0', h: 0, m: false } }; g.cur.cash = 1e5;
   g.act('p0', { a: 'roll' }, 0); assert.equal(g.phase, 'debt');
   g.act('p0', { a: 'mortgage', sq: 37 }, 0); assert.equal(g.phase, 'end'); assert.equal(g.cur.cash, 1e5 + 1.75e6 - 5e5);
+}
+{ // ödeme satırı kısa, ayrıntısında neden ve nasıl var (dolmuşla gelip kira ödeme)
+  const g = at(20, [2, 3]); g.props = { 25: { owner: 'p0', h: 0, m: false }, 19: { owner: 'p1', h: 3, m: false } };
+  g.act('p0', { a: 'roll' }, 0); assert.equal(g.phase, 'dolmus'); g.act('p0', { a: 'ride', to: 19 }, 0);
+  const l = g.log.at(-1), d = Object.fromEntries(l.info);
+  assert.equal(l.text, 'P0 → P1: 6 mn kira'); assert.equal(d['Neden'], 'Beyoğlu kirası. Üzerinde 3 ev var');
+  assert.equal(d['Nasıl geldi'], '2 + 3 zar attı, sonra dolmuşla geldi'); assert.equal(d['Kalan parası'], '9.000.000 ₺');
+}
+{ // borçlunun süresi dolunca mülkü satılmaz, iflas etmez; borç sonraki turuna kalır
+  const g = at(35, [1, 3]); g.props = { 39: { owner: 'p1', h: 5, m: false }, 37: { owner: 'p0', h: 0, m: false } }; g.cur.cash = 1e5;
+  g.act('p0', { a: 'roll' }, 0); assert.equal(g.phase, 'debt'); g.tick(1e6);
+  assert.equal(g.turn, 1); assert.equal(g.find('p0').out, false); assert.equal(g.props[37].m, false); assert.equal(g.find('p0').owed[0].amount, 20e6);
+  g.phase = 'end'; g.act('p1', { a: 'end' }, 1e6); g.phase = 'end'; g.act('p2', { a: 'end' }, 1e6);
+  assert.equal(g.cur.id, 'p0'); assert.equal(g.phase, 'debt'); g.cur.cash = 21e6; g.settle();
+  assert.equal(g.phase, 'roll'); assert.equal(g.cur.cash, 1e6);
 }
 assert.equal(BOARD.length, 40); assert.equal(BOARD.filter(s => s.type === 'il').length, 22);
 console.log(`Tamam: ${finished}/600 bot oyunu bitti, ortanca ${steps.sort((a, b) => a - b)[steps.length >> 1]} hamle. Görülen aşamalar:`, seen);

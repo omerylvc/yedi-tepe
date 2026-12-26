@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import {
   BOARD, GROUPS, STATION_RENT, UTIL_MULT, SALARY, JAIL_FEE, AUCTION_SECONDS, BID_STEP,
-  ownable, groupSquares, mortgageValue, unmortgageCost,
+  short, ownable, groupSquares, mortgageValue, unmortgageCost,
 } from './public/board.js';
 import { CARDS } from './cards.js';
 
@@ -12,12 +12,12 @@ export class Game {
   constructor(players, { money, turnMs }, now = Date.now(), rnd = randomInt) {
     this.rnd = rnd;
     this.turnMs = turnMs;
-    this.players = players.map(p => ({ ...p, cash: money, pos: 0, jail: 0, cards: 0, skip: false, out: false, on: true }));
+    this.players = players.map(p => ({ ...p, cash: money, pos: 0, jail: 0, cards: 0, skip: false, out: false, on: true, owed: [] }));
     this.props = {}; // kare -> {owner, h, m}
     this.decks = { sans: this.shuffle(CARDS.sans), fon: this.shuffle(CARDS.fon) };
     this.events = []; this.seq = 0; this.log = [];
     this.trades = []; this.tradeId = 0;
-    this.debts = []; this.cont = null; this.auction = null;
+    this.debts = []; this.cont = null; this.auction = null; this.how = [];
     this.dice = [1, 1]; this.winner = null; this.card = null;
     this.now = now;
     this.turn = this.rnd(this.players.length);
@@ -33,13 +33,18 @@ export class Game {
   get cur() { return this.players[this.turn]; }
   get alive() { return this.players.filter(p => !p.out); }
   find(id) { return this.players.find(p => p.id === id); }
-  say(text, id = null) { this.log.push({ text, id }); if (this.log.length > 60) this.log.shift(); }
+  // text: kısa satır; info: dokununca açılan [başlık, değer] satırları
+  say(text, id = null, info = null) { this.log.push({ text, id, info }); if (this.log.length > 60) this.log.shift(); }
+  came() { return this.how.join(', sonra '); }
   emit(e) { this.events.push({ ...e, n: ++this.seq }); }
 
   beginTurn() {
     this.phase = 'roll'; this.doubles = 0; this.again = false; this.forceEnd = false;
-    this.debts = []; this.cont = null;
+    this.debts = []; this.cont = null; this.how = [];
     this.deadline = this.now + this.turnMs;
+    // Önceki turundan kalan borç, zar atmadan önce kapanır.
+    const p = this.cur;
+    if (p.owed.length) { this.how = ['önceki turdan kaldı']; const d = p.owed; p.owed = []; this.phase = 'owed'; this.owe(d, 'roll'); }
   }
   nextTurn() {
     if (this.phase === 'over') return;
@@ -61,11 +66,11 @@ export class Game {
     this.emit({ t: 'walk', id: p.id, from, n });
     if (n > 0 && raw >= 40) this.salary(p);
   }
-  salary(p) { p.cash += SALARY; this.say(`${p.name} başlangıçtan geçti, ${tl(SALARY)} aldı.`, p.id); }
+  salary(p) { p.cash += SALARY; this.say(`${p.name}: +${short(SALARY)} başlangıç`, p.id, [['Kim', p.name], ['Tutar', '+' + tl(SALARY)], ['Kimden', 'Banka'], ['Neden', 'Başlangıç karesinden geçti'], ['Nasıl', this.came()], ['Kalan parası', tl(p.cash)]]); }
   toJail(p) {
     p.pos = 10; p.jail = 1; this.again = false;
     this.emit({ t: 'jump', id: p.id, to: 10 });
-    this.say(`${p.name} hapse girdi.`, p.id);
+    this.say(`${p.name} hapse girdi`, p.id, [['Kim', p.name], ['Nasıl', this.came()]]);
     this.finishMove();
   }
   land() {
@@ -75,14 +80,12 @@ export class Game {
       if (!o) { this.phase = 'buy'; return; }
       if (o.owner !== p.id && !o.m) {
         const to = this.find(o.owner), rent = this.rent(i);
-        this.say(`${p.name}, ${sq.name} için ${to.name} oyuncusuna ${tl(rent)} kira borçlandı.`, p.id);
-        return this.owe([{ to: to.id, amount: rent }]);
+        return this.owe([{ to: to.id, amount: rent, tag: 'kira', why: `${sq.name} kirası. ${this.rentWhy(i)}` }]);
       }
       return this.afterSquare();
     }
     if (sq.type === 'vergi') {
-      this.say(`${p.name}: ${sq.name}, ${tl(sq.amount)}.`, p.id);
-      return this.owe([{ to: null, amount: sq.amount }]);
+      return this.owe([{ to: null, amount: sq.amount, tag: 'vergi', why: `${sq.name} karesine geldi` }]);
     }
     if (sq.type === 'kart') return this.draw(sq.deck);
     if (sq.type === 'hapse') return this.toJail(p);
@@ -95,7 +98,8 @@ export class Game {
     if (fx === 'dolmus') { this.phase = 'dolmus'; return; }
     if (fx === 'scooter') {
       const n = (this.rnd(6) + 1) * (this.rnd(2) ? 1 : -1);
-      this.say(`Scooter ${p.name} oyuncusunu ${Math.abs(n)} kare ${n > 0 ? 'ileri' : 'geri'} savurdu.`, p.id);
+      const s = `scooter ${Math.abs(n)} kare ${n > 0 ? 'ileri' : 'geri'} savurdu`;
+      this.how.push(s); this.say(`${p.name}: ${s}`, p.id);
       this.walk(p, n);
       return this.land();
     }
@@ -115,24 +119,35 @@ export class Game {
     return sq.rents[0] * (n === grp.length ? 2 : 1);
   }
 
+  rentWhy(i) {
+    const sq = BOARD[i], o = this.props[i], grp = groupSquares(i), n = grp.filter(k => this.props[k]?.owner === o.owner).length;
+    if (sq.type === 'ulasim') return `Sahibinin ${n} ulaşım noktası var`;
+    if (sq.type === 'sirket') return `Zar toplamı ${this.dice[0] + this.dice[1]} × ${tl(UTIL_MULT[n])}`;
+    if (o.h) return o.h === 5 ? 'Üzerinde otel var' : `Üzerinde ${o.h} ev var`;
+    return n === grp.length ? 'Sahibi bu rengin tamamını aldığı için kira iki kat' : 'Üzerinde ev yok';
+  }
+
   draw(name) {
     const p = this.cur, deck = this.decks[name], c = deck.shift();
     if (c.free) { c.deck = name; p.cards++; (this.held ??= []).push(c); } else deck.push(c);
     this.card = { deck: name, text: c.text, money: c.money ?? null };
     this.emit({ t: 'card', id: p.id, card: this.card });
-    this.say(`${p.name} kart çekti: ${c.text}${c.money ? ` (${c.money > 0 ? '+' : '−'}${tl(Math.abs(c.money))})` : ''}`, p.id);
     if (c.money > 0) p.cash += c.money;
+    const title = name === 'sans' ? 'Şans' : 'Kamu Fonu', sign = c.money ? (c.money > 0 ? '+' : '−') : '';
+    this.say(`${p.name}: ${title} kartı${c.money ? ` ${sign}${short(Math.abs(c.money))}` : ''}`, p.id, [['Kim', p.name], ['Kart', c.text],
+      ...(c.money ? [['Tutar', sign + tl(Math.abs(c.money))], [c.money > 0 ? 'Kimden' : 'Kime', 'Banka']] : []), ['Nasıl geldi', this.came()]]);
+    if (c.jail || c.to !== undefined || c.back) this.how.push(`${title} kartı gönderdi`);
     if (c.money < 0) return this.owe([{ to: null, amount: -c.money }]);
     if (c.skip) p.skip = true;
     if (c.jail) return this.toJail(p);
     if (c.to !== undefined) { this.walk(p, (c.to - p.pos + 40) % 40); return this.land(); }
     if (c.back) { this.walk(p, -c.back); return this.land(); }
-    if (c.birthday) for (const q of this.alive) if (q !== p) { const x = Math.min(q.cash, c.birthday); q.cash -= x; p.cash += x; }
-    if (c.payEach) return this.owe(this.alive.filter(q => q !== p).map(q => ({ to: q.id, amount: c.payEach })));
+    if (c.birthday) for (const q of this.alive) if (q !== p) { const x = Math.min(q.cash, c.birthday); q.cash -= x; p.cash += x; if (x) this.say(`${q.name} → ${p.name}: ${short(x)} doğum günü`, q.id, [['Kim', q.name], ['Kime', p.name], ['Tutar', tl(x)], ['Neden', c.text], ['Kalan parası', tl(q.cash)]]); }
+    if (c.payEach) return this.owe(this.alive.filter(q => q !== p).map(q => ({ to: q.id, amount: c.payEach, tag: 'kart', why: c.text })));
     if (c.repair) {
       let sum = 0;
       for (const o of Object.values(this.props)) if (o.owner === p.id && o.h) sum += o.h === 5 ? c.repair[1] : o.h * c.repair[0];
-      if (sum) return this.owe([{ to: null, amount: sum }]);
+      if (sum) return this.owe([{ to: null, amount: sum, tag: 'bina masrafı', why: c.text }]);
     }
     this.finishMove();
   }
@@ -143,10 +158,18 @@ export class Game {
     const p = this.cur;
     while (this.debts.length) {
       const d = this.debts[0];
-      if (p.cash < d.amount) { this.phase = 'debt'; return; }
+      if (p.cash < d.amount) {
+        if (this.phase !== 'debt') this.say(`${p.name}: ${short(d.amount)} borcu var`, p.id, [['Kim', p.name], ['Kime', d.to ? this.find(d.to).name : 'Banka'], ['Borç', tl(d.amount)], ['Eksik para', tl(d.amount - p.cash)], ['Neden', d.why ?? 'Çektiği kart'], ['Nasıl geldi', this.came()]]);
+        this.phase = 'debt'; return;
+      }
       p.cash -= d.amount;
       if (d.to) this.find(d.to).cash += d.amount;
       this.emit({ t: 'pay', from: p.id, to: d.to, amount: d.amount });
+      if (d.tag) {
+        const to = d.to ? this.find(d.to).name : null;
+        this.say(to ? `${p.name} → ${to}: ${short(d.amount)} ${d.tag}` : `${p.name}: −${short(d.amount)} ${d.tag}`, p.id,
+          [['Kim', p.name], ['Kime', to ?? 'Banka'], ['Tutar', tl(d.amount)], ['Neden', d.why], ['Nasıl geldi', this.came()], ['Kalan parası', tl(p.cash)]]);
+      }
       this.debts.shift();
     }
     const c = this.cont; this.cont = null;
@@ -156,17 +179,8 @@ export class Game {
       this.walk(p, this.dice[0] + this.dice[1]);
       return this.land();
     }
+    if (c === 'roll') { this.phase = 'roll'; return; }
     if (c === 'square') this.afterSquare();
-  }
-  liquidate(p, need) {
-    const mine = () => Object.keys(this.props).map(Number).filter(i => this.props[i].owner === p.id);
-    while (p.cash < need) {
-      const h = mine().filter(i => this.props[i].h).sort((a, b) => this.props[b].h - this.props[a].h)[0];
-      if (h !== undefined) { this.props[h].h--; p.cash += GROUPS[BOARD[h].group].house / 2; continue; }
-      const m = mine().filter(i => !this.props[i].m).sort((a, b) => BOARD[a].price - BOARD[b].price)[0];
-      if (m === undefined) return;
-      this.props[m].m = true; p.cash += mortgageValue(m);
-    }
   }
   bankrupt(p, creditorId) {
     const c = creditorId && this.find(creditorId);
@@ -176,10 +190,12 @@ export class Game {
     }
     if (c) { c.cash += p.cash; c.cards += p.cards; }
     else for (let k = 0; k < p.cards; k++) this.returnCard();
-    p.cash = 0; p.cards = 0; p.out = true; p.jail = 0; p.skip = false;
+    p.cash = 0; p.cards = 0; p.owed = []; p.out = true;
+    for (const q of this.players) q.owed = q.owed.filter(d => d.to !== p.id);
+    p.jail = 0; p.skip = false;
     this.trades = this.trades.filter(t => t.from !== p.id && t.to !== p.id);
     this.emit({ t: 'out', id: p.id });
-    this.say(`${p.name} iflas etti${c ? `, her şeyi ${c.name} oyuncusuna kaldı` : ''}.`, p.id);
+    this.say(`${p.name} iflas etti`, p.id, [['Kim', p.name], ['Mülkleri ve parası', c ? c.name + ' aldı' : 'Bankaya kaldı']]);
     if (this.alive.length === 1) {
       this.phase = 'over'; this.winner = this.alive[0].id; this.debts = []; this.cont = null;
       this.trades = []; this.deadline = null;
@@ -207,7 +223,7 @@ export class Game {
       const w = this.find(a.by);
       w.cash -= a.bid; this.props[a.sq] = { owner: w.id, h: 0, m: false };
       this.emit({ t: 'buy', id: w.id, sq: a.sq });
-      this.say(`${w.name}, ${BOARD[a.sq].name} artırmasını ${tl(a.bid)} ile kazandı.`, w.id);
+      this.say(`${w.name}: ${BOARD[a.sq].name}, artırmada ${short(a.bid)}`, w.id, [['Kim', w.name], ['Ne aldı', BOARD[a.sq].name], ['Ödediği', tl(a.bid)], ['Normal fiyatı', tl(BOARD[a.sq].price)], ['Neden', 'Açık artırmada en yüksek teklifi verdi'], ['Kalan parası', tl(w.cash)]]);
     } else this.say(`${BOARD[a.sq].name} için teklif gelmedi, boş kaldı.`);
     this.deadline = this.now + Math.max(a.left, 45000);
     this.afterSquare();
@@ -275,27 +291,27 @@ export class Game {
         const c = GROUPS[sq.group].house;
         if (p.cash < c) return 'Paran yetmiyor.';
         p.cash -= c; o.h++;
-        this.say(`${p.name}, ${sq.name} ilçesine ${o.h === 5 ? 'otel' : 'ev'} yaptı.`, p.id);
+        this.say(`${p.name}: ${sq.name}, ${o.h === 5 ? 'otel' : 'yeni ev'}`, p.id, [['Kim', p.name], ['Nerede', sq.name], ['Ne yaptı', o.h === 5 ? 'Otel' : `${o.h}. ev`], ['Ödediği', tl(c)], ['Yeni kira', tl(sq.rents[o.h])], ['Kalan parası', tl(p.cash)]]);
         return null;
       }
       case 'sell': {
         if (!mine || !o.h) return 'Burada satılacak ev yok.';
         if (groupSquares(i).some(k => this.props[k].h > o.h)) return 'Evleri eşit azalt: önce diğer ilçeden sat.';
         o.h--; p.cash += GROUPS[sq.group].house / 2;
-        this.say(`${p.name}, ${sq.name} ilçesinden ev sattı.`, p.id);
+        this.say(`${p.name}: ${sq.name}, ev satıldı`, p.id, [['Kim', p.name], ['Nerede', sq.name], ['Aldığı', tl(GROUPS[sq.group].house / 2)], ['Parası', tl(p.cash)]]);
         return null;
       }
       case 'mortgage':
         if (!mine || o.m) return 'İpotek edilemez.';
         if (groupSquares(i).some(k => this.props[k]?.h)) return 'Önce bu renkteki evleri sat.';
         o.m = true; p.cash += mortgageValue(i);
-        this.say(`${p.name}, ${sq.name} mülkünü ipotek etti.`, p.id);
+        this.say(`${p.name}: ${sq.name} ipotek`, p.id, [['Kim', p.name], ['Ne', `${sq.name} mülkünü ipotek etti, artık kira getirmez`], ['Bankadan aldığı', tl(mortgageValue(i))], ['Parası', tl(p.cash)]]);
         return null;
       case 'unmortgage':
         if (!mine || !o.m) return 'İpotekli değil.';
         if (p.cash < unmortgageCost(i)) return 'Paran yetmiyor.';
         p.cash -= unmortgageCost(i); o.m = false;
-        this.say(`${p.name}, ${sq.name} ipoteğini kaldırdı.`, p.id);
+        this.say(`${p.name}: ${sq.name} ipoteği kalktı`, p.id, [['Kim', p.name], ['Bankaya ödediği', tl(unmortgageCost(i))], ['Kalan parası', tl(p.cash)]]);
         return null;
       case 'offer': {
         const side = s => ({
@@ -312,7 +328,7 @@ export class Game {
         this.trades = this.trades.filter(x => !(x.from === t.from && x.to === t.to) && !(x.from === t.to && x.to === t.from));
         this.trades.push(t);
         this.emit({ t: 'offer', from: t.from, to: t.to });
-        this.say(`${p.name}, ${this.find(t.to).name} oyuncusuna teklif gönderdi.`, p.id);
+        this.say(`${p.name} → ${this.find(t.to).name}: teklif`, p.id);
         return null;
       }
       case 'accept': case 'reject': case 'cancel': {
@@ -321,7 +337,7 @@ export class Game {
         this.trades = this.trades.filter(x => x !== t);
         const A = this.find(t.from);
         if (a.a === 'cancel') return null;
-        if (a.a === 'reject') { this.emit({ t: 'rejected', from: p.id, to: A.id }); this.say(`${p.name}, ${A.name} oyuncusunun teklifini reddetti.`, p.id); return null; }
+        if (a.a === 'reject') { this.emit({ t: 'rejected', from: p.id, to: A.id }); this.say(`${A.name} → ${p.name}: teklif reddedildi`, p.id); return null; }
         const e = this.checkTrade(t);
         if (e) return e;
         for (const [x, y, s] of [[A, p, t.give], [p, A, t.get]]) {
@@ -329,11 +345,12 @@ export class Game {
           for (const k of s.props) this.props[k].owner = y.id;
         }
         this.emit({ t: 'deal', from: A.id, to: p.id });
-        this.say(`${A.name} ile ${p.name} anlaştı.`, p.id);
+        const list = s => [...s.props.map(k => BOARD[k].name), ...(s.cash ? [tl(s.cash)] : []), ...(s.cards ? ['Hapisten çıkış kartı'] : [])].join(', ') || 'Hiçbir şey';
+        this.say(`${A.name} ⇄ ${p.name}: takas`, p.id, [[`${A.name} verdi`, list(t.give)], [`${p.name} verdi`, list(t.get)], ['Neden', 'Teklif kabul edildi']]);
         return null;
       }
       case 'quit':
-        this.bankrupt(p, p === this.cur && this.phase === 'debt' ? this.debts[0].to : null);
+        this.bankrupt(p, (p === this.cur && this.phase === 'debt' ? this.debts : p.owed)[0]?.to ?? null);
         return null;
     }
     return undefined;
@@ -346,13 +363,14 @@ export class Game {
         const [x, y] = this.dice = [this.rnd(6) + 1, this.rnd(6) + 1];
         this.card = null;
         this.emit({ t: 'dice', id: p.id, dice: [x, y] });
-        this.say(`${p.name} ${x} ve ${y} attı.`, p.id);
+        this.how = [`${x} + ${y} zar attı`];
+        this.say(`${p.name}: ${x} + ${y} attı`, p.id, [['Kim', p.name], ['Zar', `${x} + ${y} = ${x + y}`], ['Nereden attı', BOARD[p.pos].name], ...(x === y ? [['Not', 'Çift attı']] : [])]);
         if (p.jail) {
           if (x === y) { p.jail = 0; this.say(`${p.name} çift attı, hapisten çıktı.`, p.id); }
-          else if (++p.jail > 3) { this.owe([{ to: null, amount: JAIL_FEE }], 'jail'); return null; }
+          else if (++p.jail > 3) { this.owe([{ to: null, amount: JAIL_FEE, tag: 'hapis ücreti', why: 'Üç denemede çift atamadı' }], 'jail'); return null; }
           else { this.phase = 'end'; return null; }
         } else if (x === y) {
-          if (++this.doubles === 3) { this.say('Üst üste üç çift!', p.id); this.toJail(p); return null; }
+          if (++this.doubles === 3) { this.how.push('üst üste üç çift attı'); this.toJail(p); return null; }
           this.again = true;
         }
         this.walk(p, x + y);
@@ -362,7 +380,7 @@ export class Game {
       case 'payjail':
         if (ph !== 'roll' || !p.jail) return no;
         if (p.cash < JAIL_FEE) return 'Paran yetmiyor.';
-        p.cash -= JAIL_FEE; p.jail = 0; this.say(`${p.name} ${tl(JAIL_FEE)} ödeyip hapisten çıktı.`, p.id);
+        p.cash -= JAIL_FEE; p.jail = 0; this.say(`${p.name}: −${short(JAIL_FEE)} hapis ücreti`, p.id, [['Kim', p.name], ['Kime', 'Banka'], ['Tutar', tl(JAIL_FEE)], ['Neden', 'Hapisten çıkmak için ödedi'], ['Kalan parası', tl(p.cash)]]);
         return null;
       case 'usecard':
         if (ph !== 'roll' || !p.jail || !p.cards) return no;
@@ -374,7 +392,7 @@ export class Game {
         if (p.cash < sq.price) return 'Paran yetmiyor.';
         p.cash -= sq.price; this.props[p.pos] = { owner: p.id, h: 0, m: false };
         this.emit({ t: 'buy', id: p.id, sq: p.pos });
-        this.say(`${p.name}, ${sq.name} mülkünü ${tl(sq.price)} karşılığında aldı.`, p.id);
+        this.say(`${p.name}: ${sq.name} aldı, ${short(sq.price)}`, p.id, [['Kim', p.name], ['Ne aldı', sq.name], ['Ödediği', tl(sq.price)], ['Kime', 'Banka'], ['Nasıl geldi', this.came()], ['Kalan parası', tl(p.cash)]]);
         this.afterSquare();
         return null;
       }
@@ -388,7 +406,8 @@ export class Game {
         if (!Number.isInteger(a.to) || a.to < 0 || a.to > 39) return 'Geçersiz kare.';
         p.pos = a.to;
         this.emit({ t: 'jump', id: p.id, to: a.to });
-        this.say(`${p.name} dolmuşla ${BOARD[a.to].name} karesine gitti.`, p.id);
+        this.how.push('dolmuşla geldi');
+        this.say(`${p.name}: dolmuşla ${BOARD[a.to].name}`, p.id);
         this.land();
         return null;
       }
@@ -411,9 +430,11 @@ export class Game {
     this.forceEnd = true; this.again = false;
     if (this.phase === 'buy') { this.startAuction(); this.checkAuction(); }
     else if (this.phase === 'debt') {
-      this.liquidate(p, this.debts.reduce((s, d) => s + d.amount, 0));
-      this.settle();
-      if (this.phase === 'debt') this.bankrupt(p, this.debts[0].to);
+      // Mülküne dokunulmaz, iflas ettirilmez: borcu sonraki turuna kalır, kararı kendisi verir.
+      p.owed = this.debts; this.debts = [];
+      if (this.cont === 'jail') p.jail = 0;
+      this.say(`${p.name}: borcu sonraki tura kaldı`, p.id, [['Kim', p.name], ['Toplam borç', tl(p.owed.reduce((s, d) => s + d.amount, 0))], ['Neden', 'Süresi doldu'], ['Ne olacak', 'Sırası gelince önce bu borcu kapatır']]);
+      this.nextTurn();
     } else this.nextTurn();
     return true;
   }

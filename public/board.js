@@ -78,6 +78,7 @@ export const TOKENS = {
   marti: { name: 'Martı', color: '#0f9c86' },
 };
 
+export const short = n => n >= 1e6 ? (Math.floor(n / 1e4) / 100).toLocaleString('tr-TR') + ' mn' : n >= 1e3 ? (n / 1e3).toLocaleString('tr-TR') + ' bin' : String(n);
 export const ownable = i => !!BOARD[i].price;
 export const groupOf = i => BOARD[i].type === 'il' ? BOARD[i].group : BOARD[i].type;
 export const groupSquares = i => BOARD.map((_, k) => k).filter(k => ownable(k) && groupOf(k) === groupOf(i));

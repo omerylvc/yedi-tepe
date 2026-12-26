@@ -3,12 +3,26 @@ const { BOARD, GROUPS } = B;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const tl = n => n.toLocaleString('tr-TR') + ' ₺';
-const short = n => n >= 1e6 ? (Math.floor(n / 1e4) / 100).toLocaleString('tr-TR') + ' mn' : n >= 1e3 ? (n / 1e3).toLocaleString('tr-TR') + ' bin' : String(n);
+const { short } = B;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
-const SKY = `<svg class="skyline" viewBox="0 0 760 130" aria-hidden="true"><path fill="currentColor" d="M0 130V104h40V92h34v12h26V70l3-34 3 34v26h14c0-20 16-32 34-34V52l2-8 2 8v10c18 2 34 14 34 34h14V70l3-34 3 34v34h42V88h30v14h24V58h-4l14-26V22l2-6 2 6v10l14 26h-4v44h30V90h38v16l24-2V40h8v52q74 26 148 0V40h8v52l34 12h36V88h24v16h20V66l3-30 3 30v32h10c0-14 10-22 22-24v-8l2-7 2 7v8c12 2 22 10 22 24h10V66l3-30 3 30v38h48v26z"/><path fill="none" stroke="currentColor" stroke-width="3" d="M360 104Q400 60 410 42q78 84 164 0 14 30 46 62M410 104h210"/></svg>`;
+const SIL = 'M0 130V104h40V92h34v12h26V70l3-34 3 34v26h14c0-20 16-32 34-34V52l2-8 2 8v10c18 2 34 14 34 34h14V70l3-34 3 34v34h42V88h30v14h24V58h-4l14-26V22l2-6 2 6v10l14 26h-4v44h30V90h38v16l24-2V40h8v52q74 26 148 0V40h8v52l34 12h36V88h24v16h20V66l3-30 3 30v32h10c0-14 10-22 22-24v-8l2-7 2 7v8c12 2 22 10 22 24h10V66l3-30 3 30v38h48v26z';
+const BRIDGE = 'M360 104Q400 60 410 42q78 84 164 0 14 30 46 62M410 104h210';
+// Gün batımında Boğaz: uzak ve yakın siluet, köprü, su, vapur
+// k: aynı sayfadaki iki manzaranın renk tanımları karışmasın diye
+const scene = k => `<svg class="scene" viewBox="0 0 760 760" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
+<linearGradient id="sky${k}" x2="0" y2="1"><stop offset="0" stop-color="#0d2f45"/><stop offset=".45" stop-color="#2a6079"/><stop offset=".72" stop-color="#c98a6b"/><stop offset=".84" stop-color="#ffc778"/></linearGradient>
+<linearGradient id="sea${k}" x2="0" y2="1"><stop offset="0" stop-color="#e29a63"/><stop offset=".35" stop-color="#3f6f82"/><stop offset="1" stop-color="#0c2b3e"/></linearGradient>
+<radialGradient id="sun${k}"><stop offset="0" stop-color="#fff3cf"/><stop offset=".3" stop-color="#ffdf96"/><stop offset="1" stop-color="#ffc778" stop-opacity="0"/></radialGradient></defs>
+<path fill="url(#sky${k})" d="M0 0h760v660H0z"/><circle cx="330" cy="600" r="150" fill="url(#sun${k})"/>
+<path fill="#8d6f73" opacity=".6" transform="translate(-70 478) scale(1.2)" d="${SIL}"/><path fill="#8d6f73" opacity=".6" transform="translate(842 478) scale(1.2)" d="M0 130V100h60v30z"/>
+<g transform="translate(0 518)"><path fill="#17384b" d="${SIL}"/><path fill="none" stroke="#17384b" stroke-width="4" d="${BRIDGE}"/></g>
+<path fill="url(#sea${k})" d="M0 646h760v114H0z"/><path stroke="#ffe0a6" stroke-width="3" stroke-linecap="round" opacity=".75" d="M286 656h88M300 667h64M278 680h50m16 0h34M308 694h44M296 710h30"/>
+<g fill="#0f2c3e"><path d="M452 688h92l-10 14h-70z"/><path d="M464 678h62v10h-62zm8-9h40v9h-40zm14-14h9v14h-9z"/></g>
+<path fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85" d="M420 470q9-9 17 0 8-9 17 0M476 446q7-7 13 0 7-7 13 0M270 500q7-7 13 0 7-7 13 0"/></svg>`;
+const LINEUP = `<div class="lineup" aria-hidden="true">${['vapur', 'galata', 'kedi', 'kadin', 'tramvay', 'marti'].map(t => `<img src="piyon/${t}.webp" alt="">`).join('')}</div>`;
 
 let ws, S = null, me = null, chat = [], unread = 0, skew = 0, retry = 0, sheet = null, tr = null;
 let wanted = null; // {code, key} yeniden bağlanmak için
@@ -71,9 +85,10 @@ async function play(m) {
   for (const e of m.game.events) {
     if (e.t === 'dice') {
       $('#action').innerHTML = '';
-      const c = $('#center'); c.innerHTML = centerHtml({ ...m.game, card: null, log: [{ text: `${P(e.id).name} zar atıyor` }] }); c.classList.add('rolling');
-      for (let i = 0; i < 7; i++) { c.querySelector('.dice').innerHTML = die(1 + Math.random() * 6 | 0) + die(1 + Math.random() * 6 | 0); await wait(80); }
-      c.classList.remove('rolling'); c.querySelector('.dice').innerHTML = e.dice.map(die).join(''); await wait(450);
+      const c = $('#center'); c.innerHTML = centerHtml({ ...m.game, dice: G().dice, card: null, log: [{ text: `${P(e.id).name} zar atıyor` }] });
+      const cubes = [...c.querySelectorAll('.cube')]; cubes[0].getBoundingClientRect();
+      cubes.forEach((q, i) => { q.classList.add('roll'); q.style.transform = turnTo(e.dice[i], 2 + i); });
+      await wait(1350);
     } else if (e.t === 'walk') {
       const n = Math.abs(e.n), d = Math.sign(e.n);
       for (let i = 0; i < n; i++) { shown[e.id] = (shown[e.id] + d + 40) % 40; placeTokens(m.game); await wait(n > 14 ? 55 : 130); }
@@ -87,12 +102,12 @@ async function play(m) {
 function show(id) { for (const x of ['home', 'lobby', 'game']) $('#' + x).hidden = x !== id; }
 function home() {
   show('home'); closeSheet(); const code = urlCode();
-  $('#home').innerHTML = `<div><h1>Yedi Tepe</h1><p class="sub">İstanbul'un ilçelerini al, kira topla, arkadaşlarını iflas ettir.</p></div>
+  $('#home').innerHTML = `<div><h1>Yedi Tepe</h1><p class="sub">İstanbul'un ilçelerini al, kira topla, arkadaşlarını iflas ettir.</p>${LINEUP}</div>
   <form class="box" id="enter"><label>Adın<input id="name" maxlength="14" autocomplete="nickname" value="${esc(store.get('ad') || '')}"></label>
   ${homeErr ? `<p role="alert" style="color:var(--red-d);font-weight:600">${esc(homeErr)}</p>` : ''}
   ${code ? `<button class="main">${esc(code)} odasına katıl</button><button type="button" data-do="fresh">Başka bir oda aç</button>`
     : `<button type="button" class="main" data-do="create">Oda oluştur</button><div class="row"><input id="code" class="grow" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off"><button>Odaya katıl</button></div>`}
-  </form>${SKY}<p class="mark">omeryalvacofficial</p>`;
+  </form>${scene('g')}<p class="mark">omeryalvacofficial</p>`;
 }
 function name() {
   const n = $('#name').value.trim();
@@ -119,7 +134,7 @@ function lobby() {
   <b>Tur süresi</b><div class="opts five">${opt('minutes', B.TURN_MINUTES, x => `${x} dk`)}</div>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
     : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
-  <button data-do="leave">Odadan ayrıl</button></div>${SKY}<p class="mark">omeryalvacofficial</p>`;
+  <button data-do="leave">Odadan ayrıl</button></div>${scene('g')}<p class="mark">omeryalvacofficial</p>`;
 }
 
 // ---------- tahta ----------
@@ -158,12 +173,16 @@ function placeTokens(g) {
   }
 }
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
-const die = n => `<div class="die" aria-label="${n}">${PIPS[n].map(k => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join('')}</div>`;
+const face = n => `<span class="f f${n}">${PIPS[n].map(k => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join('')}</span>`;
+// Küpün hangi yüzünün öne geleceği; hafif eğim yan yüzleri de gösterir.
+const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+const turnTo = (n, spin = 0) => `rotateX(-22deg) rotateY(24deg) rotateX(${FACE[n][0] + 360 * spin}deg) rotateY(${FACE[n][1] + 360 * spin}deg)`;
+const die = n => `<div class="die" role="img" aria-label="${n}"><div class="cube" style="transform:${turnTo(n)}">${[1, 2, 3, 4, 5, 6].map(face).join('')}</div></div>`;
 function centerHtml(g) {
   const c = g.card;
-  return `${SKY}<div class="logo">Yedi Tepe</div><div class="dice">${g.dice.map(die).join('')}</div>` + (c
+  return `${scene('m')}<div class="logo">Yedi Tepe</div><div class="dice">${g.dice.map(die).join('')}</div>` + (c
     ? `<div class="card ${c.deck}"><b>${c.deck === 'sans' ? 'Şans' : 'Kamu Fonu'}</b>${esc(c.text)}${c.money ? `<b class="${c.money > 0 ? 'plus' : 'minus'}">${c.money > 0 ? '+' : '−'}${tl(Math.abs(c.money))}</b>` : ''}</div>`
-    : `<p class="last">${esc(g.log.at(-1)?.text ?? '')}</p>`);
+    : `<p class="last">${g.log.length ? logLine(g.log.at(-1), g.log.length - 1) : ''}</p>`);
 }
 
 // ---------- oyun ekranı ----------
@@ -188,7 +207,9 @@ function render(prev) {
   document.title = mine ? 'Sıra sende! | Yedi Tepe' : 'Yedi Tepe';
   if (sheet) refreshSheet(); badge();
 }
-const logHtml = g => g.log.slice().reverse().map(l => `<li>${esc(l.text)}</li>`).join('');
+const logLine = (l, i) => l.info ? `<button data-do="entry" data-v="${i}">${esc(l.text)}</button>` : `<span>${esc(l.text)}</span>`;
+let logShown = []; // tıklanan satırı, liste kaysa da doğru bulmak için
+const logHtml = g => { logShown = g.log; return g.log.map((l, i) => `<li>${logLine(l, i)}</li>`).reverse().join(''); };
 const btn = (t, d, v = '', c = '', off = false) => `<button class="${c}" data-do="${d}" data-v="${v}" ${off ? 'disabled' : ''}>${t}</button>`;
 function drawAction(g) {
   const my = P(me), cur = P(g.turn), sq = BOARD[cur.pos]; let h = '', p = '', b = '';
@@ -238,7 +259,7 @@ function openSheet(v, arg) {
 // Takas ve sohbet yazılırken gelen durumlar ekranı bozmasın.
 function refreshSheet() {
   if (sheet.v === 'offer' && !G().trades.some(t => t.id === sheet.arg)) return closeSheet();
-  if (!['trade', 'chat', 'menu', 'quit'].includes(sheet.v)) { const y = dlg.scrollTop; drawSheet(); dlg.scrollTop = y; }
+  if (!['trade', 'chat', 'menu', 'quit', 'entry'].includes(sheet.v)) { const y = dlg.scrollTop; drawSheet(); dlg.scrollTop = y; }
 }
 const owned = id => Object.keys(G().props).map(Number).filter(i => G().props[i].owner === id);
 const gc = i => BOARD[i].group ? GROUPS[BOARD[i].group].color : '#8ba4af';
@@ -290,10 +311,11 @@ function drawSheet() {
     const o = g.trades.find(x => x.id === arg), inc = o.to === me, other = P(inc ? o.from : o.to); t = inc ? `${esc(other.name)} teklif verdi` : `${esc(other.name)} oyuncusuna teklifin`;
     h = `<div class="sides"><div class="side"><h3>Sen alıyorsun</h3><ul class="rules">${sideList(inc ? o.give : o.get)}</ul></div><div class="side"><h3>Sen veriyorsun</h3><ul class="rules">${sideList(inc ? o.get : o.give)}</ul></div></div>` + (inc ? btn('Kabul et', 'answer', 'accept:' + o.id, 'main', g.phase === 'auction') + btn('Değiştir, karşı teklif yolla', 'counter', o.id) + btn('Reddet', 'answer', 'reject:' + o.id) : btn('Teklifi geri çek', 'answer', 'cancel:' + o.id));
   } else if (v === 'log') { t = 'Geçmiş'; h = `<ol class="log">${logHtml(g)}</ol>`; }
+  else if (v === 'entry') { t = esc(arg.text); h = `<table class="info">${arg.info.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>${btn('Bütün geçmiş', 'sheet', 'log')}`; }
   else if (v === 'chat') { t = 'Sohbet'; h = '<div class="msgs" id="msgs"></div><form class="chatform" id="chatform"><input id="chatText" maxlength="300" placeholder="Mesaj yaz" aria-label="Mesaj" autocomplete="off"><button class="main">Gönder</button></form>'; }
   else if (v === 'menu') {
-    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. O sırada borcun varsa ev ve mülklerinden otomatik ödenir.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li><li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
-  } else if (v === 'quit') { t = 'İflas ediyor musun?'; const d = g.phase === 'debt' && g.turn === me && g.debts[0].to; h = `<p>Bütün paran ve mülklerin ${d ? esc(P(d).name) + ' oyuncusuna' : 'bankaya'} gider. Geri alınamaz; oyunu izlemeye devam edebilirsin.</p>${btn('Evet, iflas et', 'quit', '', 'main')}${btn('Vazgeç', 'close')}`; }
+    t = `Oda ${S.code}`; h = `<ul class="rules"><li>Zar at, sahipsiz mülke gelirsen satın al. Almazsan 30 saniyelik açık artırmaya çıkar.</li><li>Başkasının mülküne gelirsen kira ödersin. Başlangıçtan her geçişte 2 milyon ₺ alırsın.</li><li>Bir rengin tamamını alınca ev, dört evden sonra otel yaparsın. Evler eşit dağıtılır.</li><li>Çift atan bir daha oynar, üst üste üç çift atan hapse girer.</li><li>Dolmuş istediğin kareye götürür, scooter 1 ile 6 kare arası savurur.</li><li>Teklifi istediğin zaman, sıra sende olmasa da verebilirsin.</li><li>Süren dolarsa oyundan atılmazsın, sıra geçer. Borcun varsa sonraki turuna kalır; mülkünü satmaya ya da iflas etmeye sen karar verirsin.</li><li>Bağlantın koparsa aynı linkten geri dön, yerin durur.</li><li>Son kalan kazanır.</li></ul>${btn('Linki kopyala', 'copy')}${P(me).out || g.phase === 'over' ? '' : btn('Oyundan çekil', 'sheet', 'quit', 'danger')}`;
+  } else if (v === 'quit') { t = 'İflas ediyor musun?'; const d = (g.phase === 'debt' && g.turn === me ? g.debts : P(me).owed)[0]?.to; h = `<p>Bütün paran ve mülklerin ${d ? esc(P(d).name) + ' oyuncusuna' : 'bankaya'} gider. Geri alınamaz; oyunu izlemeye devam edebilirsin.</p>${btn('Evet, iflas et', 'quit', '', 'main')}${btn('Vazgeç', 'close')}`; }
   $('#sheetBody').innerHTML = `<div class="head"><h2>${t}</h2><button data-do="close">Kapat</button></div>${h}`;
   if (v === 'chat') drawChat();
 }
@@ -306,7 +328,7 @@ const DO = {
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },
   async copy() { try { await navigator.clipboard.writeText(location.href); toast('Link kopyalandı.'); } catch { prompt('Linki kopyala:', location.href); } },
   drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
-  sheet: v => openSheet(v), close: closeSheet, cell: v => openSheet('cell', +v), player: v => openSheet('player', v), offer: v => openSheet('offer', +v),
+  sheet: v => openSheet(v), close: closeSheet, cell: v => openSheet('cell', +v), player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
   act: v => act(v), bid: v => act('bid', { amount: +v }), pass: () => act('pass'),
   ride(v) { act('ride', { to: +v }); closeSheet(); },
   manage(v) { const [a, i] = v.split(':'); act(a, { sq: +i }); },
