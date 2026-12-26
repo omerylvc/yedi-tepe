@@ -109,18 +109,18 @@ document.addEventListener('submit', e => {
 function lobby() {
   show('lobby'); closeSheet();
   const host = S.host === me, mine = S.players.find(p => p.id === me), link = location.href;
-  const opt = (list, v, f) => list.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${f(x)}</option>`).join('');
+  const opt = (k, list, f) => list.map(x => `<button data-do="${k}" data-v="${x}" aria-pressed="${x === S.settings[k]}" class="${x === S.settings[k] ? 'on' : ''}">${f(x)}</button>`).join('');
   $('#lobby').innerHTML = `<div class="box"><p class="muted" style="text-align:center">Oda kodu</p><div class="roomcode">${S.code}</div>
   <div class="row"><button class="grow" data-do="wa">WhatsApp'a at</button><button class="grow" data-do="copy">Linki kopyala</button></div></div>
   <div class="box"><ul class="seats">${S.players.map(p => `<li class="${p.on ? '' : 'off'}">${tok(p)}${esc(p.name)}${p.id === S.host ? '<small>Oda sahibi</small>' : host && !p.on ? `<button data-do="drop" data-v="${p.id}">Çıkar</button>` : p.on ? '' : '<small>bağlı değil</small>'}</li>`).join('')}</ul></div>
   <div class="box mypiece">${img(mine)}<p>Sana düşen piyon<b>${B.TOKENS[mine.token].name}</b></p></div>
-  <div class="box">${host ? `<label>Başlangıç parası<select id="money">${opt(B.START_MONEY, S.settings.money, x => `${x / 1e6} milyon ₺${x === 15e6 ? ' (klasik)' : x === 5e6 ? ' (en kısa oyun)' : x === 40e6 ? ' (en uzun oyun)' : ''}`)}</select></label>
-  <label>Tur süresi<select id="minutes">${opt(B.TURN_MINUTES, S.settings.minutes, x => x + ' dakika')}</select></label>
+  <div class="box">${host ? `<div><b>Başlangıç parası</b><p class="muted">15 milyon klasik oyun. Az para daha kısa, çok para daha uzun oyun demek.</p></div>
+  <div class="opts">${opt('money', B.START_MONEY, x => `${x / 1e6} mn ₺`)}</div>
+  <b>Tur süresi</b><div class="opts five">${opt('minutes', B.TURN_MINUTES, x => `${x} dk`)}</div>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
     : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
   <button data-do="leave">Odadan ayrıl</button></div>${SKY}<p class="mark">omeryalvacofficial</p>`;
 }
-document.addEventListener('change', e => { if (e.target.id === 'money' || e.target.id === 'minutes') send({ t: 'settings', money: +$('#money').value, minutes: +$('#minutes').value }); });
 
 // ---------- tahta ----------
 const at = i => i <= 10 ? [11, 11 - i] : i <= 20 ? [21 - i, 1] : i <= 30 ? [1, i - 19] : [i - 29, 11];
@@ -153,7 +153,7 @@ function placeTokens(g) {
     const ang = 2 * Math.PI * k / n - Math.PI / 2, rad = n > 1 ? (n > 3 ? 3.4 : 2.5) : 0;
     el.style.left = mid(c) + Math.cos(ang) * rad + '%'; el.style.top = mid(r) + Math.sin(ang) * rad + '%';
     el.style.zIndex = Math.round(parseFloat(el.style.top) * 2) + 1;
-    el.classList.toggle('now', p.id === g.turn);
+    el.classList.toggle('now', p.id === g.turn); el.classList.toggle('low', r === 1);
     if (p.id === me) { const h = $('#c' + i); if (!h.classList.contains('here')) { $('.cell.here')?.classList.remove('here'); h.classList.add('here'); } h.style.setProperty('--mc', p.color); }
   }
 }
@@ -305,7 +305,7 @@ const DO = {
   fresh() { homeErr = ''; history.replaceState(null, '', location.pathname); home(); },
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },
   async copy() { try { await navigator.clipboard.writeText(location.href); toast('Link kopyalandı.'); } catch { prompt('Linki kopyala:', location.href); } },
-  drop: v => send({ t: 'drop', id: v }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
+  drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
   sheet: v => openSheet(v), close: closeSheet, cell: v => openSheet('cell', +v), player: v => openSheet('player', v), offer: v => openSheet('offer', +v),
   act: v => act(v), bid: v => act('bid', { amount: +v }), pass: () => act('pass'),
   ride(v) { act('ride', { to: +v }); closeSheet(); },
