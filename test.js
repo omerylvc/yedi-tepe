@@ -1,0 +1,98 @@
+// Rastgele oynayan botlarla yüzlerce oyun; her hamleden sonra kurallar denetlenir.
+import assert from 'node:assert/strict';
+import { Game } from './game.js';
+import { BOARD, START_MONEY, groupSquares, ownable } from './public/board.js';
+
+function rng(seed) { // mulberry32
+  return n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
+}
+const mk = (n, seed = 1, money = 15e6, r = rng(seed)) =>
+  new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { money, turnMs: 180000 }, 0, r);
+
+function check(g) {
+  for (const p of g.players) {
+    assert(Number.isSafeInteger(p.cash) && p.cash >= 0, 'para ' + p.cash);
+    assert(p.pos >= 0 && p.pos < 40);
+    if (p.out) assert(!Object.values(g.props).some(o => o.owner === p.id));
+  }
+  for (const [i, o] of Object.entries(g.props)) {
+    assert(ownable(i) && o.h >= 0 && o.h <= 5);
+    if (o.h) {
+      const hs = groupSquares(+i).map(k => g.props[k]);
+      assert(hs.every(x => x?.owner === o.owner && !x.m), 'evli grup bölünmüş');
+      assert(Math.max(...hs.map(x => x.h)) - Math.min(...hs.map(x => x.h)) <= 1, 'eşit dağılım');
+    }
+  }
+  const held = g.players.reduce((s, p) => s + p.cards, 0);
+  assert.equal(g.decks.sans.length + g.decks.fon.length + held, 32);
+  if (g.phase === 'debt') assert(g.cur.cash < g.debts[0].amount);
+  assert.equal(g.phase === 'auction', !!g.auction);
+  if (g.phase !== 'over') assert(!g.cur.out);
+}
+
+const seen = {}; const steps = []; let finished = 0;
+for (let seed = 1; seed <= 600; seed++) {
+  const r = rng(seed * 7919), n = 2 + seed % 7, g = mk(n, seed, START_MONEY[seed % 7]);
+  let now = 0, k = 0;
+  for (; k < 6000 && g.phase !== 'over'; k++) {
+    now += 500; const p = g.cur, any = g.alive[r(g.alive.length)];
+    seen[g.phase] = (seen[g.phase] ?? 0) + 1;
+    const mine = Object.keys(g.props).map(Number).filter(i => g.props[i].owner === any.id);
+    if (r(4) === 0 && mine.length) g.act(any.id, { a: ['build', 'build', 'build', 'sell', 'mortgage', 'unmortgage'][r(6)], sq: mine[r(mine.length)] }, now);
+    if (r(8) === 0) {
+      const to = g.alive[r(g.alive.length)], th = Object.keys(g.props).map(Number).filter(i => g.props[i].owner === to.id);
+      g.act(any.id, { a: 'offer', to: to.id, give: { props: mine.slice(0, r(2)), cash: r(9) * 1e5 }, get: { props: th.slice(0, r(3)) } }, now);
+      const t = g.trades[0]; if (t && r(2)) g.act(t.to, { a: r(3) ? 'accept' : 'reject', id: t.id }, now);
+    }
+    if (r(700) === 0) g.act(any.id, { a: 'quit' }, now);
+    else if (r(60) === 0) { now += 700000; g.tick(now); }
+    else if (g.phase === 'auction') g.act(any.id, r(2) ? { a: 'bid', amount: g.auction.bid + 1e5 * (1 + r(5)) } : { a: 'pass' }, now);
+    else if (g.phase === 'debt') { g.liquidate(p, g.debts[0].amount); if (g.act(p.id, { a: 'mortgage', sq: -1 }, now) !== null && g.phase === 'debt') { g.cur.cash >= g.debts[0].amount ? g.settle() : g.act(p.id, { a: 'quit' }, now); } }
+    else {
+      const a = { roll: [{ a: 'roll' }, { a: 'roll' }, { a: 'payjail' }, { a: 'usecard' }], buy: [{ a: 'buy' }, { a: 'buy' }, { a: 'decline' }], dolmus: [{ a: 'ride', to: r(40) }], end: [{ a: 'end' }] }[g.phase];
+      if (a) g.act(p.id, a[r(a.length)], now);
+    }
+    check(g);
+  }
+  if (g.phase === 'over') { finished++; steps.push(k); assert.equal(g.alive.length, 1); }
+}
+for (const ph of ['roll', 'buy', 'dolmus', 'auction', 'debt', 'end']) assert(seen[ph] > 20, 'hiç görülmedi: ' + ph);
+
+// Elle kurulan durumlar
+const fixed = seq => { const q = seq.slice(); return n => (q.length ? q.shift() % n : 0); };
+const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.pos = pos; g.rnd = fixed(dice.map(d => d - 1)); return g; };
+{ // satın alma ve kira
+  const g = at(35, [1, 3]); g.act('p0', { a: 'roll' }, 0);
+  assert.equal(g.phase, 'buy'); g.act('p0', { a: 'buy' }, 0); assert.equal(g.cur.cash, 11e6);
+  g.act('p0', { a: 'end' }, 0); g.cur.pos = 35; g.rnd = fixed([0, 2]); g.act('p1', { a: 'roll' }, 0);
+  assert.equal(g.find('p1').cash, 14.5e6); assert.equal(g.find('p0').cash, 11.5e6);
+}
+{ // başlangıç maaşı, çift atınca tekrar
+  const g = at(38, [2, 2]); g.act('p0', { a: 'roll' }, 0);
+  assert.equal(g.cur.pos, 2); assert(g.cur.cash !== 15e6);
+}
+{ // üç çift hapis
+  const g = at(0, [1, 1]); g.doubles = 2; g.act('p0', { a: 'roll' }, 0);
+  assert.equal(g.cur.pos, 10); assert.equal(g.cur.jail, 1); assert.equal(g.phase, 'end');
+}
+{ // süre dolunca kimse atılmaz, sıra geçer
+  const g = at(0, []); assert.equal(g.tick(179999), false); g.tick(180000);
+  assert.equal(g.turn, 1); assert.equal(g.alive.length, 3); assert.equal(g.deadline, 360000);
+}
+{ // almayınca artırma 30 sn, en yüksek veren alır
+  const g = at(35, [1, 3]); g.act('p0', { a: 'roll' }, 0); g.act('p0', { a: 'decline' }, 0);
+  g.act('p1', { a: 'bid', amount: 5e5 }, 100); g.act('p2', { a: 'bid', amount: 9e5 }, 200);
+  assert.equal(g.tick(29999), false); assert.equal(g.tick(30000), true);
+  assert.equal(g.props[39].owner, 'p2'); assert.equal(g.find('p2').cash, 14.1e6); assert.equal(g.turn, 0);
+}
+{ // hapiste üçüncü başarısız atışta ücret ödenip çıkılır
+  const g = at(10, [1, 2]); g.cur.jail = 3; g.act('p0', { a: 'roll' }, 0);
+  assert.equal(g.cur.jail, 0); assert.equal(g.cur.pos, 13); assert.equal(g.cur.cash, 14.5e6);
+}
+{ // borç mülk satılınca kendiliğinden ödenir
+  const g = at(35, [1, 3]); g.props = { 39: { owner: 'p1', h: 0, m: false }, 37: { owner: 'p0', h: 0, m: false } }; g.cur.cash = 1e5;
+  g.act('p0', { a: 'roll' }, 0); assert.equal(g.phase, 'debt');
+  g.act('p0', { a: 'mortgage', sq: 37 }, 0); assert.equal(g.phase, 'end'); assert.equal(g.cur.cash, 1e5 + 1.75e6 - 5e5);
+}
+assert.equal(BOARD.length, 40); assert.equal(BOARD.filter(s => s.type === 'il').length, 22);
+console.log(`Tamam: ${finished}/600 bot oyunu bitti, ortanca ${steps.sort((a, b) => a - b)[steps.length >> 1]} hamle. Görülen aşamalar:`, seen);

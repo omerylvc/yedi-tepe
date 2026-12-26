@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: yedi-tepe
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start

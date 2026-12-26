@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e3a4f">
+<title>Yedi Tepe</title>
+<meta name="description" content="İstanbul'un ilçelerini al, kira topla, arkadaşlarını iflas ettir.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@500;700;800&family=Sofia+Sans:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" class="gate" hidden></main>
+<main id="lobby" class="gate" hidden></main>
+<main id="game" hidden>
+  <header id="top">
+    <button id="menuBtn" class="ghost" data-do="sheet" data-v="menu">Kurallar</button>
+    <div id="clock" role="timer"></div>
+    <button id="chatBtn" class="ghost icon" data-do="sheet" data-v="chat" aria-label="Sohbet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b id="unread" hidden></b>
+    </button>
+  </header>
+  <section id="players" aria-label="Oyuncular"></section>
+  <section id="boardWrap"><div id="board"><div id="center"></div><div id="tokens"></div></div></section>
+  <section id="panel">
+    <div id="offers"></div>
+    <div id="action" aria-live="polite"></div>
+    <nav id="nav">
+      <button data-do="sheet" data-v="mine">Mülklerim</button>
+      <button data-do="sheet" data-v="trade">Teklif ver</button>
+      <button data-do="sheet" data-v="log">Geçmiş</button>
+    </nav>
+    <ol id="sideLog"></ol>
+  </section>
+</main>
+<dialog id="sheet"><div id="sheetBody"></div></dialog>
+<div id="toast" role="status"></div>
+<div id="offline" hidden>Bağlantı koptu, yeniden bağlanılıyor…</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
