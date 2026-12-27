@@ -70,7 +70,7 @@ export const TURN_MINUTES = [1, 2, 3, 4, 5, 7, 10];
 export const QUICK = { deal: 4, mul: 3 };
 // Otel kirası ya da bu tutarı bulan ödemede ses kayıtlarından biri rastgele çalar.
 export const HEAVY = 500 * K;
-export const HEAVY_CLIPS = ['agir-1', 'agir-2'];
+export const HEAVY_CLIPS = ['agir-1', 'agir-2', 'agir-3'];
 export const CLIPS = [...HEAVY_CLIPS, 'iflas', 'bakiye', 'korna'];
 export const CUT = { korna: [1.6, 3.2] }; // kaydın çalınacak kısmı: [başlangıç, uzunluk] saniye
 export const AUCTION_SECONDS = 30;
