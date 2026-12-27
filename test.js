@@ -72,6 +72,8 @@ for (let seed = 1 + shard; seed <= 600; seed += SHARDS) {
     check(g);
   }
   if (g.phase === 'over') {
+    const H = g.view().hist; assert(H.length > 1 && H.length <= 160 && H.every((h, i) => h.length === n + 2 && h.every(Number.isSafeInteger) && (!i || H[i - 1][0] < h[0])));
+    g.players.forEach((p, i) => assert.equal(H.at(-1)[i + 2] > 0, p.id === g.winner)); assert(g.moments.every(x => x.t > 0 && x.t <= H.at(-1)[0]));
     const m = g.view().moments; assert.equal(m.filter(x => x.k === 'iflas').length, n - 1); assert(m.length <= n + 9);
     assert(m.every((x, i) => BOARD[x.sq] && g.find(x.id) && (!i || m[i - 1].r <= x.r))); for (const x of m) kinds[x.k] = (kinds[x.k] ?? 0) + 1;
   }

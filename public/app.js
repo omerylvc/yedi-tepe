@@ -356,10 +356,56 @@ function momentText(m) {
   if (m.k === 'otel') return [`🏨 ${who} otel yaptı`, q];
   return [`💸 ${who} ${short(m.amount)} ödedi`, `${q}, ${to ? to + ' oyuncusuna ' : ''}${esc(m.tag)}`];
 }
+// Servet grafiği: her oyuncu piyonunun renginde bir çizgi, üstünde numaralı kırılma noktaları.
+// Kedi ile Galata'nın rengi yakın olduğu için Galata grafikte koyulaşır; kesik çizgiler renk ayırt edemeyene de yeter.
+const LINE = { galata: ['#7d6500', '7 4'], kadin: ['#a63bb0', '2 4'], marti: ['#0f9c86', '10 3 2 3'], tramvay: ['#cf2029', '14 4'] }, lineOf = p => LINE[p.token] ?? [p.color, ''];
+const CH = { w: 340, h: 220, l: 34, r: 12, t: 14, b: 22 };
+function chartScale(g) {
+  const H = g.hist, t0 = H[0][0], t1 = H.at(-1)[0], top = Math.max(100, ...H.flatMap(h => h.slice(2)));
+  const pow = 10 ** Math.floor(Math.log10(top / 3)), step = [1, 2, 5, 10].map(k => k * pow).find(s => s * 4 >= top), max = Math.ceil(top / step) * step;
+  return { step, max, x: t => CH.l + (t - t0) / (t1 - t0 || 1) * (CH.w - CH.l - CH.r), y: v => CH.h - CH.b - v / max * (CH.h - CH.t - CH.b) };
+}
+function worthAt(H, k, t) {
+  const j = H.findIndex(h => h[0] >= t); if (j <= 0) return (j ? H.at(-1) : H[0])[k];
+  const a = H[j - 1], b = H[j]; return a[k] + (b[k] - a[k]) * (t - a[0]) / (b[0] - a[0]);
+}
+const worthText = v => v >= 100 ? (Math.round(v / 10) / 10).toLocaleString('tr-TR') + ' mn' : short(v * 1e4);
+function chartHtml(g) {
+  const H = g.hist; if (!H || H.length < 2) return '';
+  const { step, max, x, y } = chartScale(g), base = y(0); let s = '';
+  for (let v = 0; v <= max; v += step) s += `<line class="${v ? 'gl' : 'ax'}" x1="${CH.l}" x2="${CH.w - CH.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${CH.l - 5}" y="${y(v) + 4}" text-anchor="end">${(v / 100).toLocaleString('tr-TR')}</text>`;
+  const seen = []; [H[0], H[H.length >> 1], H.at(-1)].forEach((h, i) => { if (seen.includes(h[1])) return; seen.push(h[1]); s += `<text x="${x(h[0])}" y="${CH.h - 6}" text-anchor="${['start', 'middle', 'end'][i]}">${h[1]}. tur</text>`; });
+  g.players.forEach((p, k) => {
+    const z = H.findIndex((h, i) => i && !h[k + 2]), pts = z > 0 ? H.slice(0, z + 1) : H; // iflas edenin çizgisi sıfırda biter
+    s += `<polyline class="ln" data-p="${p.id}" style="--c:${lineOf(p)[0]}" stroke-dasharray="${lineOf(p)[1]}" points="${pts.map(h => x(h[0]).toFixed(1) + ',' + y(h[k + 2]).toFixed(1)).join(' ')}"/>`;
+  });
+  const put = []; let marks = '';
+  g.moments.forEach((m, n) => {
+    if (m.t === undefined) return;
+    const k = g.players.findIndex(p => p.id === m.id) + 2, X = Math.max(CH.l + 8, Math.min(CH.w - 9, x(m.t))), Y = y(worthAt(H, k, m.t));
+    let yy = Y; // üst üste binen numaralar yukarı ya da aşağı kayar, ince çizgi yerini gösterir
+    for (const d of [0, -17, 17, -34, 34, -51, 51, -68, 68, -85, 85, -102, 102, -119, 119]) { const c = Y + d; if (c > 8 && c < base + 1 && !put.some(q => Math.hypot(q[0] - X, q[1] - c) < 16)) { yy = c; break; } }
+    put.push([X, yy]);
+    marks += `<g class="cm" data-do="moment" data-v="${n}" data-n="${n}" data-p="${m.id}" style="--c:${lineOf(P(m.id))[0]}">${yy === Y ? '' : `<line x1="${X}" x2="${X}" y1="${Y}" y2="${yy}"/>`}<circle class="hit" cx="${X}" cy="${yy}" r="14"/><circle cx="${X}" cy="${yy}" r="7.5"/><text x="${X}" y="${yy + 3.5}" text-anchor="middle">${n + 1}</text></g>`;
+  });
+  return `<div><b>Kim ne zaman yükseldi, ne zaman düştü?</b><p class="muted">Çizgiler servettir: para, mülk ve evler (milyon ₺). Grafikte parmağını gezdir, o andaki değerler altta çıksın.</p></div>
+  <svg class="chart" viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-label="Oyuncuların servet grafiği">${s}<line id="cross" y1="${CH.t}" y2="${base}" hidden/>${marks}</svg>
+  <p class="note" id="chartNote">${H.at(-1)[1]}. tur, oyun sonu</p>
+  <div class="keys">${g.players.map((p, k) => `<button data-do="line" data-v="${p.id}" aria-pressed="false" style="--c:${lineOf(p)[0]}"><svg viewBox="0 0 28 6" aria-hidden="true"><line class="ln" x1="1" x2="27" y1="3" y2="3" stroke-dasharray="${lineOf(p)[1]}"/></svg><span>${esc(p.name)}</span><b data-k="${k + 2}">${worthText(H.at(-1)[k + 2])}</b></button>`).join('')}</div>`;
+}
+function scrub(e) {
+  const svg = e.target.closest?.('.chart'); if (!svg || !G()?.hist?.length) return;
+  const H = G().hist, { x } = chartScale(G()), r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * CH.w;
+  const h = H.reduce((a, b) => Math.abs(x(b[0]) - px) < Math.abs(x(a[0]) - px) ? b : a), c = $('#cross');
+  c.removeAttribute('hidden'); c.setAttribute('x1', x(h[0])); c.setAttribute('x2', x(h[0]));
+  $('#chartNote').textContent = h === H.at(-1) ? `${h[1]}. tur, oyun sonu` : `${h[1]}. tur`;
+  for (const b of dlg.querySelectorAll('.keys b')) b.textContent = worthText(h[b.dataset.k]);
+}
+for (const t of ['pointermove', 'pointerdown']) document.addEventListener(t, scrub);
 function momentsHtml(g) {
   const at2 = {}; g.moments.forEach((m, n) => (at2[m.sq] ??= []).push(n));
   const map = BOARD.map((q, i) => { const [r, c] = at(i), l = at2[i]; return `<span class="mc" style="grid-area:${r}/${c};--g:${q.group ? GROUPS[q.group].color : 'var(--line)'}">${l ? `<button data-do="moment" data-v="${l[0]}" data-n="${l.join(' ')}" class="pin" style="--c:${P(g.moments[l[0]].id).color}" aria-label="${q.name}">${l[0] + 1}${l.length > 1 ? '+' : ''}</button>` : ''}</span>`; }).join('');
-  return `<p class="muted">Numaralar oyunun gidişini değiştiren anlar. Birine dokun, yeri parlasın.</p><div class="map">${map}<div class="mid"><small>Kazanan</small><b>${esc(P(g.winner).name)}</b><small>${g.moments.at(-1).r}. turda bitti</small></div></div><ol class="moments">${g.moments.map((m, n) => { const [a, b] = momentText(m); return `<li><button data-do="moment" data-v="${n}" data-n="${n}" style="--c:${P(m.id).color}"><i>${n + 1}</i><span>${a}<small>${b}</small></span><em>${m.r}. tur</em></button></li>`; }).join('')}</ol>`;
+  return `${chartHtml(g)}<p class="muted">Numaralar oyunun gidişini değiştiren anlar. Birine dokun, yeri parlasın.</p><div class="map">${map}<div class="mid"><small>Kazanan</small><b>${esc(P(g.winner).name)}</b><small>${g.moments.at(-1).r}. turda bitti</small></div></div><ol class="moments">${g.moments.map((m, n) => { const [a, b] = momentText(m); return `<li><button data-do="moment" data-v="${n}" data-n="${n}" style="--c:${P(m.id).color}"><i>${n + 1}</i><span>${a}<small>${b}</small></span><em>${m.r}. tur</em></button></li>`; }).join('')}</ol>`;
 }
 // Mülk listesi: her mülk bir küçük kutu, dokununca ayrıntısı ve düğmeleri açılır.
 function rentNow(i) {
@@ -434,9 +480,15 @@ const DO = {
   answer(v) { const [a, id] = v.split(':'); act(a, { id: +id }); closeSheet(); },
   counter(v) { const o = G().trades.find(t => t.id === +v); if (o) openSheet('trade', { to: o.from, give: structuredClone(o.get), get: structuredClone(o.give) }); },
   quit() { act('quit'); closeSheet(); },
+  line(v, el) { // bir oyuncuyu öne çıkar, ötekiler solsun
+    const on = el.getAttribute('aria-pressed') !== 'true';
+    for (const b of dlg.querySelectorAll('.keys button')) b.setAttribute('aria-pressed', on && b === el);
+    for (const x of dlg.querySelectorAll('.ln, .cm')) x.classList.toggle('dim', on && x.dataset.p !== v);
+  },
   moment(v, el) { // haritadaki noktaya basınca o karedeki bütün anlar, listeye basınca yalnız o an
     const pin = el.classList.contains('pin'), on = pin ? el.dataset.n.split(' ') : [v];
     for (const b of dlg.querySelectorAll('[data-do=moment]')) b.classList.toggle('sel', b.dataset.n.split(' ').some(n => on.includes(n)));
+    if (el.classList.contains('cm')) { const [a, b] = momentText(G().moments[v]); $('#chartNote').innerHTML = `${G().moments[v].r}. tur: ${a}<br>${b}`; return; }
     dlg.querySelector(pin ? '.moments .sel' : '.map').scrollIntoView({ block: pin ? 'nearest' : 'center', behavior: 'smooth' });
   },
 };

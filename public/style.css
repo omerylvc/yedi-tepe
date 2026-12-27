@@ -204,3 +204,12 @@ input[type=range] { width: 100%; height: 34px; accent-color: var(--red); } .cash
 .moments i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: #fff; font: 700 14px/1 var(--cond); box-shadow: 0 0 0 3px var(--c); }
 .moments span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .moments small { display: block; color: var(--soft); } .moments em { flex: none; font: 500 13px/1 var(--cond); color: var(--soft); }
 .box .pieces button.on { background: #fff6da; box-shadow: 0 0 0 3px var(--c), 0 5px 0 2px #9db5bf; } .tok { place-items: center; font-weight: 800; }
+
+/* oyun sonu: servet grafiği */
+.chart { width: 100%; display: block; touch-action: pan-y; user-select: none; } .chart text { font: 500 11px var(--cond); fill: var(--soft); }
+.chart .gl { stroke: #dfe8ec; } .chart .ax { stroke: var(--line); } #cross { stroke: var(--soft); pointer-events: none; }
+.ln { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .chart .dim { opacity: .12; }
+.cm { cursor: pointer; } .cm line { stroke: var(--c); } .cm circle { fill: var(--ink); stroke: var(--c); stroke-width: 2; } .cm .hit { fill: transparent; stroke: none; } .cm text { fill: #fff; font: 700 10px var(--cond); pointer-events: none; }
+.cm.sel circle:not(.hit) { fill: #ffd54a; } .cm.sel text { fill: var(--ink); }
+.note { min-height: 2.8em; margin: 0; text-align: center; } .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.keys button { min-width: 0; min-height: 40px; padding: 4px 8px; display: flex; align-items: center; gap: 6px; } .keys svg { flex: none; width: 24px; height: 6px; } .keys span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .keys [aria-pressed=true] { box-shadow: 0 0 0 3px var(--c); }

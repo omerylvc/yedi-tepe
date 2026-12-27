@@ -17,6 +17,7 @@ export class Game {
     this.step = step; this.built = {}; // sırayla ev: renk -> {id, h}; sahibinin sırası yeniden gelene dek h üstüne çıkılmaz
     this.mul = quick?.mul ?? 1;
     if (quick) { const all = this.shuffle(BOARD.map((_, i) => i).filter(ownable)); for (const p of this.players) for (let k = 0; k < quick.deal; k++) this.props[all.pop()] = { owner: p.id, h: 0, m: false }; }
+    this.hist = []; this.t = 0; this.stride = 1; // hist: [tur no, el no, oyuncuların servetleri...]
     this.moments = []; this.round = 1; this.full = this.fullNow(); // oyun sonu haritası için dönüm noktaları
     this.decks = { sans: this.shuffle(CARDS.sans), fon: this.shuffle(CARDS.fon) };
     this.events = []; this.seq = 0; this.log = [];
@@ -47,9 +48,22 @@ export class Game {
   moment(m, score) {
     const same = this.moments.find(x => x.k === m.k && x.k !== 'iflas' && x.id === m.id && x.sq === m.sq && x.to === m.to);
     if (same) { if (same.score >= score) return; this.moments.splice(this.moments.indexOf(same), 1); }
-    this.moments.push({ ...m, r: this.round, score });
+    this.moments.push({ ...m, r: this.round, t: this.t, score });
     const rest = this.moments.filter(x => x.k !== 'iflas');
     if (rest.length > 10) this.moments.splice(this.moments.indexOf(rest.reduce((a, b) => b.score < a.score ? b : a)), 1);
+  }
+  // Servet: para + mülklerin fiyatı (ipotekliyse bankaya borcu düşülür) + evlere ödenen.
+  worth(p) {
+    let w = p.cash;
+    for (const [i, o] of Object.entries(this.props)) if (o.owner === p.id) w += BOARD[i].price - (o.m ? mortgageValue(i) : 0) + (o.h ? o.h * GROUPS[BOARD[i].group].house : 0);
+    return w;
+  }
+  // Uzun oyunda kayıt şişmesin: 160 noktayı geçince seyreltilir.
+  record(last = false) {
+    if (last) this.t++;
+    else if (this.t % this.stride) return;
+    this.hist.push([this.t, this.round, ...this.players.map(p => Math.round(this.worth(p) / 1e4))]);
+    if (this.hist.length > 160) { this.stride *= 2; this.hist = this.hist.filter((h, i) => !i || h[0] % this.stride === 0 || (last && h[0] === this.t)); }
   }
   fullNow() {
     const f = {};
@@ -64,6 +78,7 @@ export class Game {
   }
 
   beginTurn() {
+    this.record(); this.t++;
     this.phase = 'roll'; this.doubles = 0; this.again = false; this.forceEnd = false;
     this.debts = []; this.cont = null; this.how = []; this.given = []; // given: bu tura süre ekleyen (turda tek hak)
     this.deadline = this.now + this.turnMs;
@@ -142,7 +157,7 @@ export class Game {
   shift(ms) { this.now += ms; if (this.deadline) this.deadline += ms; if (this.auction) this.auction.until += ms; }
   save() { const { rnd, events, ...rest } = this; return rest; }
   static load(d) {
-    const g = Object.assign(Object.create(Game.prototype), { moments: [], round: 1, built: {} }, d, { rnd: randomInt, events: [] });
+    const g = Object.assign(Object.create(Game.prototype), { moments: [], round: 1, built: {}, hist: [], t: 0, stride: 1 }, d, { rnd: randomInt, events: [] });
     g.full ??= g.fullNow(); return g;
   }
 
@@ -244,7 +259,7 @@ export class Game {
     this.say(`${p.name} iflas etti`, p.id, [['Kim', p.name], ['Neden', why], ['Mülkleri ve parası', c ? c.name + ' aldı' : 'Bankaya kaldı']]);
     if (this.alive.length === 1) {
       this.phase = 'over'; this.winner = this.alive[0].id; this.debts = []; this.cont = null;
-      this.trades = []; this.deadline = null;
+      this.trades = []; this.deadline = null; this.record(true);
       this.say(`${this.alive[0].name} oyunu kazandı!`, this.winner);
       return;
     }
@@ -503,6 +518,6 @@ export class Game {
   view() {
     const { players, props, phase, dice, deadline, trades, debts, winner, card, log, events } = this;
     const a = this.auction && { sq: this.auction.sq, bid: this.auction.bid, by: this.auction.by, passed: this.auction.passed, until: this.auction.until };
-    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, step: !!this.step, built: this.built ?? {}, moments: phase === 'over' ? this.moments : [], given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
+    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, step: !!this.step, built: this.built ?? {}, moments: phase === 'over' ? this.moments : [], hist: phase === 'over' ? this.hist : [], given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
   }
 }
