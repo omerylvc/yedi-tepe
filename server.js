@@ -14,6 +14,10 @@ const FILES = {
   '/app.js': ['app.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'],
 };
 
+const VERSION = createHash('sha256'); // sayfa dosyaları değişince değişir
+for (const f of ['index.html', 'style.css', 'app.js', 'board.js']) VERSION.update(await readFile(new URL('./public/' + f, import.meta.url)));
+const V = VERSION.digest('hex').slice(0, 8);
+
 const server = http.createServer(async (req, res) => {
   const f = FILES[req.url.split('?')[0]];
   if (!f) { res.writeHead(404); return res.end('Bulunamadı'); }
@@ -73,7 +77,7 @@ class Room {
     // Herkes çıkmışken saat durur, ilk dönenle kaldığı yerden işler.
     if (this.emptySince && this.game) this.game.shift(Date.now() - this.emptySince);
     p.ws = ws; ws.seat = { room: this, p }; this.emptySince = null;
-    this.send(p, { t: 'joined', code: this.code, key: p.key, chat: this.chat });
+    this.send(p, { t: 'joined', v: V, code: this.code, key: p.key, chat: this.chat });
     this.broadcast(); this.keep();
   }
   add(name) {

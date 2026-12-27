@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import {
-  BOARD, GROUPS, STATION_RENT, UTIL_MULT, SALARY, JAIL_FEE, AUCTION_SECONDS, BID_STEP, HEAVY,
+  BOARD, GROUPS, STATION_RENT, UTIL_MULT, SALARY, JAIL_FEE, AUCTION_SECONDS, BID_STEP, HEAVY, HEAVY_CLIPS,
   short, ownable, groupSquares, mortgageValue, unmortgageCost,
 } from './public/board.js';
 import { CARDS } from './cards.js';
@@ -163,9 +163,9 @@ export class Game {
 
   // ---- borç ----
   owe(debts, cont = 'square') {
-    // r sunucudan gelir ki odadaki herkes aynı sesi duysun. Sonraki tura kalan borçta tekrar çalmaz.
+    // Kaydın adı sunucudan gelir ki sayfası eski kalan telefon da aynı sesi çalsın. Sonraki tura kalan borçta tekrar çalmaz.
     const hotel = debts[0]?.tag === 'kira' && this.props[this.cur.pos]?.h === 5;
-    if (cont !== 'roll' && (hotel || debts.reduce((s, d) => s + d.amount, 0) >= HEAVY)) this.emit({ t: 'agir', r: Math.random() });
+    if (cont !== 'roll' && (hotel || debts.reduce((s, d) => s + d.amount, 0) >= HEAVY)) this.emit({ t: 'agir', k: HEAVY_CLIPS[randomInt(HEAVY_CLIPS.length)] });
     this.debts = debts; this.cont = cont; this.settle();
   }
   settle() {

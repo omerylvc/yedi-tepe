@@ -65,7 +65,7 @@ const SOUND = {
   zar: () => { for (let i = 0; i < 9; i++) note(170 + Math.random() * 260, i * i * .013, .05, 'square', .07); },
   adim: () => note(520, 0, .05, 'triangle', .07),
   para: () => { note(988, 0, .09); note(1319, .08, .28); },
-  agir: r => clip(B.HEAVY_CLIPS[Math.floor(r * B.HEAVY_CLIPS.length)], SOUND.odeme),
+  agir: k => clip(k, SOUND.odeme),
   odeme: () => { note(440, 0, .12); note(311, .1, .25); },
   kart: () => { note(660, 0, .1); note(880, .1, .1); note(1100, .2, .2); },
   ev: () => { note(200, 0, .07, 'square', .1); note(200, .15, .07, 'square', .1); note(600, .32, .2); },
@@ -97,6 +97,7 @@ function connect(first) {
 setInterval(() => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted && ws?.readyState > 1) connect(); });
 
+let version;
 function receive(m) {
   if (m.t === 'error') {
     if (m.gone) { if (saved()?.code === (wanted?.code ?? urlCode())) store.set('kayit', null); store.set('anahtar-' + (wanted?.code ?? urlCode()), null); wanted = null; S = null; history.replaceState(null, '', location.pathname + (m.text.includes('bulunamadı') ? '' : location.search)); homeErr = m.text; home(); }
@@ -105,6 +106,7 @@ function receive(m) {
   } else if (m.t === 'joined') {
     wanted = { code: m.code, key: m.key }; store.set('anahtar-' + m.code, m.key); chat = m.chat; homeErr = '';
     history.replaceState(null, '', '?oda=' + m.code);
+    if (version && version !== m.v) location.reload(); version = m.v; // oyun güncellendiyse sayfa kendini yeniler
   } else if (m.t === 'save') { if (m.d) store.set('kayit', JSON.stringify({ code: wanted.code, d: m.d })); else if (saved()?.code === wanted?.code) store.set('kayit', null); }
   else if (m.t === 'left') { store.set('anahtar-' + wanted?.code, null); wanted = null; S = null; ws.close(); history.replaceState(null, '', location.pathname); home(); }
   else if (m.t === 'chat') { chat.push(m.m); if (chat.length > 100) chat.shift(); if (sheet?.v === 'chat') drawChat(); else if (m.m.id !== me) { unread++; badge(); } }
@@ -258,7 +260,7 @@ function render(prev) {
       if (g.phase === 'over') setTimeout(() => sound('kazan'), c?.buf ? (c.buf.duration - c.from) * 1000 : 1200);
     }
     else if (g.events.some(e => e.t === 'bakiye')) sound('bakiye'); // parası yetmedi; ağır ödeme sesiyle üst üste binmez
-    else if (g.events.some(e => e.t === 'agir')) sound('agir', g.events.find(e => e.t === 'agir').r);
+    else if (g.events.some(e => e.t === 'agir')) sound('agir', g.events.find(e => e.t === 'agir').k);
     else if (g.events.some(e => e.t === 'korna')) sound('korna');
     else if (g.events.some(e => e.t === 'pay')) sound(g.events.some(e => e.t === 'pay' && e.to === me) ? 'para' : 'odeme');
     else if (built(prev.game, g)) sound('ev');

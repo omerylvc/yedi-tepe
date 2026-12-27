@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Game } from './game.js';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
-import { BOARD, GROUPS, START_MONEY, groupSquares, ownable, mortgageValue } from './public/board.js';
+import { HEAVY_CLIPS, BOARD, GROUPS, START_MONEY, groupSquares, ownable, mortgageValue } from './public/board.js';
 
 // Botlar borçlarını böyle kapatır: önce evler, sonra ipotek.
 function liquidate(g, p, need) {
@@ -144,6 +144,7 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
 }
 { // ağır ödeme sesi: otelde ve 5 milyonda çalar, küçük kirada çalmaz
   for (const [sq, h, want] of [[1, 5, 1], [39, 3, 1], [39, 0, 0], [1, 4, 0]]) { const g = at((sq + 37) % 40, [1, 2]); g.props = { [sq]: { owner: 'p1', h, m: false } }; g.cur.cash = 1e8; g.act('p0', { a: 'roll' }, 0); assert.equal(g.events.filter(e => e.t === 'agir').length, want, sq + ':' + h); }
+  const seen = new Set(); for (let i = 0; i < 200; i++) { const g = at(36, [1, 2]); g.props = { 39: { owner: 'p1', h: 3, m: false } }; g.cur.cash = 1e8; g.act('p0', { a: 'roll' }, 0); const s = g.events.filter(e => e.t === 'agir'); assert.equal(s.length, 1); assert.ok(HEAVY_CLIPS.includes(s[0].k)); seen.add(s[0].k); } assert.equal(seen.size, HEAVY_CLIPS.length);
 }
 { // piyon ekranda tam zar toplamı kadar yürür
   for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (const from of [0, 17, 36]) {
