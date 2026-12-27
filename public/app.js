@@ -403,7 +403,7 @@ const DO = {
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },
   async copy() { try { await navigator.clipboard.writeText(location.href); toast('Link kopyalandı.'); } catch { prompt('Linki kopyala:', location.href); } },
   drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), quick: v => send({ t: 'settings', quick: v === 'true' }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
-  sheet: v => openSheet(v), close: closeSheet, tile: v => openSheet('cell', +v, { v: sheet.v, arg: sheet.arg }), back: () => openSheet(sheet.back.v, sheet.back.arg), cell: v => openSheet('cell', +v), player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
+  sheet: v => openSheet(v), close: closeSheet, tile: v => openSheet('cell', +v, { v: sheet.v, arg: sheet.arg }), back: () => openSheet(sheet.back.v, sheet.back.arg), cell: v => { const g = G(); if (g.phase === 'dolmus' && g.turn === me) DO.ride(v); else openSheet('cell', +v); }, player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
   act: v => act(v), bid: v => act('bid', { amount: +v }), pass: () => act('pass'),
   ride(v) { act('ride', { to: +v }); closeSheet(); },
   manage(v) { const [a, i] = v.split(':'); act(a, { sq: +i }); },
