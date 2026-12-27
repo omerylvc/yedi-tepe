@@ -343,6 +343,7 @@ export class Game {
         if (g.some(k => this.props[k].m)) return 'Bu renkte ipotekli ilçe var.';
         if (o.h >= 5) return 'Zaten otel var.';
         if (g.some(k => this.props[k].h < o.h)) return 'Evleri eşit dağıt: önce diğer ilçeye yap.';
+        if (this.step && p !== this.cur) return 'Evi ancak sıra sendeyken yapabilirsin.';
         const b = this.step && this.built[sq.group];
         if (b && b.id === p.id && o.h >= b.h) return 'Bu renge sıradaki evi, sıran tekrar gelince yapabilirsin.';
         const c = GROUPS[sq.group].house;
@@ -502,6 +503,6 @@ export class Game {
   view() {
     const { players, props, phase, dice, deadline, trades, debts, winner, card, log, events } = this;
     const a = this.auction && { sq: this.auction.sq, bid: this.auction.bid, by: this.auction.by, passed: this.auction.passed, until: this.auction.until };
-    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, built: this.built ?? {}, moments: phase === 'over' ? this.moments : [], given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
+    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, step: !!this.step, built: this.built ?? {}, moments: phase === 'over' ? this.moments : [], given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
   }
 }

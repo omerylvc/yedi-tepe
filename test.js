@@ -20,7 +20,7 @@ function rng(seed) { // mulberry32
   return n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
 }
 const mk = (n, seed = 1, money = 15e6, r = rng(seed)) =>
-  new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { money, turnMs: 180000, step: seed % 2 === 0 }, 0, r);
+  new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { money, turnMs: 180000, step: (seed >> 2) % 2 === 0 }, 0, r);
 
 function check(g) {
   for (const p of g.players) {
@@ -173,12 +173,15 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
     const g = new Game(['p0', 'p1'].map(id => ({ id, name: id })), { money: 1e8, turnMs: 180e3, step }, 0, () => 0);
     const sq = groupSquares(1), up = i => g.act('p0', { a: 'build', sq: i }, 0);
     for (const i of sq) g.props[i] = { owner: 'p0', h: 0, m: false };
+    g.turn = 1; if (step) for (const i of sq) assert(up(i)); g.turn = 0; // sırası değilken ilk ev de yapılamaz
     for (const i of sq) assert.equal(up(i), null);
     if (!step) { assert.equal(up(sq[0]), null); continue; }
     assert(up(sq[0])); assert.equal(g.act('p0', { a: 'sell', sq: sq[0] }, 0), null); assert.equal(up(sq[0]), null); assert(up(sq[0]));
     g.nextTurn(); assert.equal(g.cur.id, 'p1'); assert(up(sq[0]));
     g.nextTurn(); assert.equal(g.cur.id, 'p0'); for (const i of sq) assert.equal(up(i), null); assert(up(sq[0]));
     assert.equal(Game.load(JSON.parse(JSON.stringify(g.save()))).built[BOARD[1].group].h, 2);
+    for (let h = 3; h <= 5; h++) { g.nextTurn(); assert(up(sq[0])); g.nextTurn(); for (const i of sq) assert.equal(up(i), null); for (const i of sq) { assert(up(i)); assert.equal(g.props[i].h, h); } }
+    assert(g.moments.some(m => m.k === 'otel'));
   }
 }
 { // kırılma noktaları: renk tamamlama bir kez yazılır, oyun sürerken gizlidir

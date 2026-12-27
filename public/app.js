@@ -181,7 +181,7 @@ function lobby() {
   <b>Oyun türü</b><div class="opts two">${opt('quick', [false, true], x => x ? 'Hızlı oyun' : 'Klasik')}</div>
   <p class="muted">${S.settings.quick ? `Herkes ${B.QUICK.deal} hazır mülkle başlar, kiralar ${B.QUICK.mul} katıdır.` : 'Herkes mülksüz başlar, kiralar normaldir.'}</p>
   <b>Ev yapma</b><div class="opts two">${opt('step', [false, true], x => x ? 'Sırayla' : 'Serbest')}</div>
-  <p class="muted">${S.settings.step ? 'Bir renge 1. evler yapılınca 2. evler için sıranın tekrar gelmesi beklenir. Sonraki evler de böyle.' : 'Paran yettikçe aynı turda istediğin kadar ev yaparsın.'}</p>
+  <p class="muted">${S.settings.step ? 'Ev yalnızca sıra sendeyken yapılır. Her sıranda bir renge en fazla bir kat çıkarsın: 1. evler, sonraki sıranda 2. evler.' : 'Paran yettikçe aynı turda istediğin kadar ev yaparsın.'}</p>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
     : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>, oyun türü <b>${S.settings.quick ? 'hızlı' : 'klasik'}</b>, ev yapma <b>${S.settings.step ? 'sırayla' : 'serbest'}</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
   <button data-do="leave">Odadan ayrıl</button></div>${scene('b')}<p class="mark">omeryalvacofficial</p>`;
@@ -337,7 +337,7 @@ function manage(i) {
   const g = G(), o = g.props[i], q = BOARD[i], my = P(me); if (o?.owner !== me || g.phase === 'auction' || g.phase === 'over') return '';
   const grp = B.groupSquares(i), any = grp.some(k => g.props[k]?.h); let b = '';
   if (q.group && full(i) && !grp.some(k => g.props[k].m)) {
-    const c = GROUPS[q.group].house, w = g.built?.[q.group], wait = w?.id === me && o.h >= w.h && o.h < 5;
+    const c = GROUPS[q.group].house, w = g.built?.[q.group], wait = o.h < 5 && g.step && (g.turn !== me || (w?.id === me && o.h >= w.h));
     if (wait) b += btn('Sonraki ev: sıran gelince', 'manage', '', '', true);
     else if (o.h < 5) b += btn(`${o.h === 4 ? 'Otel' : 'Ev'} yap: ${short(c)}`, 'manage', 'build:' + i, '', my.cash < c || grp.some(k => g.props[k].h < o.h));
     if (o.h) b += btn(`Ev sat: +${short(c / 2)}`, 'manage', 'sell:' + i, '', grp.some(k => g.props[k].h > o.h));
