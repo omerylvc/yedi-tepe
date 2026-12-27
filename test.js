@@ -20,7 +20,7 @@ function rng(seed) { // mulberry32
   return n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
 }
 const mk = (n, seed = 1, money = 15e6, r = rng(seed)) =>
-  new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { money, turnMs: 180000 }, 0, r);
+  new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { money, turnMs: 180000, step: seed % 2 === 0 }, 0, r);
 
 function check(g) {
   for (const p of g.players) {
@@ -47,7 +47,7 @@ function check(g) {
 const SHARDS = 4;
 if (!isMainThread) { parentPort.postMessage(play(workerData)); process.exit(0); }
 function play(shard) {
-const seen = {}; const steps = []; let finished = 0;
+const seen = {}, kinds = {}; const steps = []; let finished = 0;
 for (let seed = 1 + shard; seed <= 600; seed += SHARDS) {
   const r = rng(seed * 7919), n = 2 + seed % 7, g = mk(n, seed, START_MONEY[seed % 7]);
   let now = 0, k = 0;
@@ -71,8 +71,13 @@ for (let seed = 1 + shard; seed <= 600; seed += SHARDS) {
     }
     check(g);
   }
+  if (g.phase === 'over') {
+    const m = g.view().moments; assert.equal(m.filter(x => x.k === 'iflas').length, n - 1); assert(m.length <= n + 9);
+    assert(m.every((x, i) => BOARD[x.sq] && g.find(x.id) && (!i || m[i - 1].r <= x.r))); for (const x of m) kinds[x.k] = (kinds[x.k] ?? 0) + 1;
+  }
   if (g.phase === 'over') { finished++; steps.push(k); assert.equal(g.alive.length, 1); }
 }
+assert.deepEqual(Object.keys(kinds).sort(), ['iflas', 'odeme', 'otel', 'renk']);
 return { seen, steps, finished };
 }
 const parts = await Promise.all([0, 1, 2, 3].map(s => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: s }); w.on('message', ok); w.on('error', no); })));
@@ -162,6 +167,26 @@ const at = (pos, dice) => { const g = mk(3); g.turn = 0; g.beginTurn(); g.cur.po
   assert(ext('p1', 0)); assert(ext('p1', 169e3)); assert(ext('p0', 170e3)); assert.equal(ext('p1', 170e3), null); assert.equal(g.deadline, 260e3);
   assert(ext('p1', 235e3)); assert(ext('p2', 235e3)); assert.equal(g.deadline, 260e3);
   g.nextTurn(); assert.deepEqual(g.given, []);
+}
+{ // sırayla ev: aynı renkte bir üst kat, sahibinin sırası yeniden gelince
+  for (const step of [true, false]) {
+    const g = new Game(['p0', 'p1'].map(id => ({ id, name: id })), { money: 1e8, turnMs: 180e3, step }, 0, () => 0);
+    const sq = groupSquares(1), up = i => g.act('p0', { a: 'build', sq: i }, 0);
+    for (const i of sq) g.props[i] = { owner: 'p0', h: 0, m: false };
+    for (const i of sq) assert.equal(up(i), null);
+    if (!step) { assert.equal(up(sq[0]), null); continue; }
+    assert(up(sq[0])); assert.equal(g.act('p0', { a: 'sell', sq: sq[0] }, 0), null); assert.equal(up(sq[0]), null); assert(up(sq[0]));
+    g.nextTurn(); assert.equal(g.cur.id, 'p1'); assert(up(sq[0]));
+    g.nextTurn(); assert.equal(g.cur.id, 'p0'); for (const i of sq) assert.equal(up(i), null); assert(up(sq[0]));
+    assert.equal(Game.load(JSON.parse(JSON.stringify(g.save()))).built[BOARD[1].group].h, 2);
+  }
+}
+{ // kırılma noktaları: renk tamamlama bir kez yazılır, oyun sürerken gizlidir
+  const g = new Game(['p0', 'p1'].map(id => ({ id, name: id })), { money: 1e8, turnMs: 180e3 }, 0, () => 0), sq = groupSquares(1);
+  for (const i of sq.slice(1)) g.props[i] = { owner: 'p0', h: 0, m: false };
+  g.cur.pos = sq[0]; g.phase = 'buy'; assert.equal(g.act('p0', { a: 'buy' }, 0), null);
+  assert.deepEqual(g.moments.map(m => [m.k, m.id, m.sq]), [['renk', 'p0', sq[0]]]); assert.deepEqual(g.view().moments, []);
+  g.act('p1', { a: 'quit' }, 0); assert.equal(g.view().moments.at(-1).k, 'iflas');
 }
 assert.equal(BOARD.length, 40); assert.equal(BOARD.filter(s => s.type === 'il').length, 22);
 console.log(`Tamam: ${finished}/600 bot oyunu bitti, ortanca ${steps.sort((a, b) => a - b)[steps.length >> 1]} hamle. Görülen aşamalar:`, seen);

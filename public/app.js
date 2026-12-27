@@ -180,8 +180,10 @@ function lobby() {
   <b>Tur süresi (dakika)</b><div class="opts small">${opt('minutes', B.TURN_MINUTES, x => x)}</div>
   <b>Oyun türü</b><div class="opts two">${opt('quick', [false, true], x => x ? 'Hızlı oyun' : 'Klasik')}</div>
   <p class="muted">${S.settings.quick ? `Herkes ${B.QUICK.deal} hazır mülkle başlar, kiralar ${B.QUICK.mul} katıdır.` : 'Herkes mülksüz başlar, kiralar normaldir.'}</p>
+  <b>Ev yapma</b><div class="opts two">${opt('step', [false, true], x => x ? 'Sırayla' : 'Serbest')}</div>
+  <p class="muted">${S.settings.step ? 'Bir renge 1. evler yapılınca 2. evler için sıranın tekrar gelmesi beklenir. Sonraki evler de böyle.' : 'Paran yettikçe aynı turda istediğin kadar ev yaparsın.'}</p>
   <button class="main" data-do="start" ${S.players.length < 2 ? 'disabled' : ''}>${S.players.length < 2 ? 'Arkadaşlarını bekliyorsun' : `Oyunu başlat (${S.players.length} kişi)`}</button>`
-    : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>, oyun türü <b>${S.settings.quick ? 'hızlı' : 'klasik'}</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
+    : `<p>Başlangıç parası <b>${S.settings.money / 1e6} milyon ₺</b>, tur süresi <b>${S.settings.minutes} dakika</b>, oyun türü <b>${S.settings.quick ? 'hızlı' : 'klasik'}</b>, ev yapma <b>${S.settings.step ? 'sırayla' : 'serbest'}</b>.</p><p class="muted">Oda sahibi başlatınca oyun açılacak.</p>`}
   <button data-do="leave">Odadan ayrıl</button></div>${scene('b')}<p class="mark">omeryalvacofficial</p>`;
 }
 
@@ -276,7 +278,7 @@ const logHtml = g => { logShown = g.log; return g.log.map((l, i) => `<li>${logLi
 const btn = (t, d, v = '', c = '', off = false) => `<button class="${c}" data-do="${d}" data-v="${v}" ${off ? 'disabled' : ''}>${t}</button>`;
 function drawAction(g) {
   const my = P(me), cur = P(g.turn), sq = BOARD[cur.pos]; let h = '', p = '', b = '';
-  if (g.phase === 'over') { h = `${esc(P(g.winner).name)} İstanbul'un sahibi oldu!`; p = S.host === me ? '' : 'Oda sahibi yeni oyun açabilir.'; if (S.host === me) b = btn('Yeni oyun', 'again', '', 'main'); }
+  if (g.phase === 'over') { h = `${esc(P(g.winner).name)} İstanbul'un sahibi oldu!`; p = S.host === me ? '' : 'Oda sahibi yeni oyun açabilir.'; if (g.moments?.length) b = btn('Kırılma noktaları', 'sheet', 'kirilma', 'main'); if (S.host === me) b += btn('Yeni oyun', 'again', '', b ? '' : 'main'); }
   else if (g.phase === 'auction') {
     const a = g.auction, q = BOARD[a.sq], can = !my.out && !a.passed.includes(me) && a.by !== me;
     h = `Açık artırma: ${q.name} (değeri ${short(q.price)})`;
@@ -335,8 +337,9 @@ function manage(i) {
   const g = G(), o = g.props[i], q = BOARD[i], my = P(me); if (o?.owner !== me || g.phase === 'auction' || g.phase === 'over') return '';
   const grp = B.groupSquares(i), any = grp.some(k => g.props[k]?.h); let b = '';
   if (q.group && full(i) && !grp.some(k => g.props[k].m)) {
-    const c = GROUPS[q.group].house;
-    if (o.h < 5) b += btn(`${o.h === 4 ? 'Otel' : 'Ev'} yap: ${short(c)}`, 'manage', 'build:' + i, '', my.cash < c || grp.some(k => g.props[k].h < o.h));
+    const c = GROUPS[q.group].house, w = g.built?.[q.group], wait = w?.id === me && o.h >= w.h && o.h < 5;
+    if (wait) b += btn('Sonraki ev: sıran gelince', 'manage', '', '', true);
+    else if (o.h < 5) b += btn(`${o.h === 4 ? 'Otel' : 'Ev'} yap: ${short(c)}`, 'manage', 'build:' + i, '', my.cash < c || grp.some(k => g.props[k].h < o.h));
     if (o.h) b += btn(`Ev sat: +${short(c / 2)}`, 'manage', 'sell:' + i, '', grp.some(k => g.props[k].h > o.h));
   }
   if (o.m) b += btn(`İpoteği kaldır: ${short(B.unmortgageCost(i))}`, 'manage', 'unmortgage:' + i, '', my.cash < B.unmortgageCost(i));
@@ -344,6 +347,19 @@ function manage(i) {
   return `<div class="btns">${b}</div>`;
 }
 const state = o => o.m ? 'ipotekli' : o.h === 5 ? 'otel' : o.h ? o.h + ' ev' : '';
+// Oyun sonu haritası: numaralı noktalar oyunun gidişini değiştiren anlar.
+function momentText(m) {
+  const who = `<b>${esc(P(m.id).name)}</b>`, to = m.to && esc(P(m.to).name), q = BOARD[m.sq].name;
+  if (m.k === 'iflas') return [`💥 ${who} iflas etti`, `${q} karesindeyken. ${to ? 'Her şeyi ' + to + ' aldı' : 'Her şeyi bankaya kaldı'}`];
+  if (m.k === 'renk') return [`🎨 ${who} rengi tamamladı`, B.groupSquares(m.sq).map(i => BOARD[i].name).join(', ')];
+  if (m.k === 'otel') return [`🏨 ${who} otel yaptı`, q];
+  return [`💸 ${who} ${short(m.amount)} ödedi`, `${q}, ${to ? to + ' oyuncusuna ' : ''}${esc(m.tag)}`];
+}
+function momentsHtml(g) {
+  const at2 = {}; g.moments.forEach((m, n) => (at2[m.sq] ??= []).push(n));
+  const map = BOARD.map((q, i) => { const [r, c] = at(i), l = at2[i]; return `<span class="mc" style="grid-area:${r}/${c};--g:${q.group ? GROUPS[q.group].color : 'var(--line)'}">${l ? `<button data-do="moment" data-v="${l[0]}" data-n="${l.join(' ')}" class="pin" style="--c:${P(g.moments[l[0]].id).color}" aria-label="${q.name}">${l[0] + 1}${l.length > 1 ? '+' : ''}</button>` : ''}</span>`; }).join('');
+  return `<p class="muted">Numaralar oyunun gidişini değiştiren anlar. Birine dokun, yeri parlasın.</p><div class="map">${map}<div class="mid"><small>Kazanan</small><b>${esc(P(g.winner).name)}</b><small>${g.moments.at(-1).r}. turda bitti</small></div></div><ol class="moments">${g.moments.map((m, n) => { const [a, b] = momentText(m); return `<li><button data-do="moment" data-v="${n}" data-n="${n}" style="--c:${P(m.id).color}"><i>${n + 1}</i><span>${a}<small>${b}</small></span><em>${m.r}. tur</em></button></li>`; }).join('')}</ol>`;
+}
 // Mülk listesi: her mülk bir küçük kutu, dokununca ayrıntısı ve düğmeleri açılır.
 function rentNow(i) {
   const q = BOARD[i], o = G().props[i], n = B.groupSquares(i).filter(k => G().props[k]?.owner === o.owner).length;
@@ -376,6 +392,7 @@ function drawSheet() {
     else h += `<p>${{ basla: `Her geçişte ${tl(B.SALARY)} alırsın.`, vergi: `Bankaya ${tl(q.amount ?? 0)} ödersin.`, kart: 'Buraya gelen bir kart çeker.', hapis: 'Yolun düştüyse sadece ziyarettesin. Hapse girdiysen çift at, ücret öde ya da kart kullan. Üçüncü denemede ücretsiz çıkarsın.', otopark: 'Burada bir şey olmaz, dinlen.', hapse: 'Doğruca hapse gidersin.' }[q.type]}</p>`;
     if (o?.owner === me) h += manage(i);
     if (rows) h += `<table>${rows}</table>`;
+  } else if (v === 'kirilma') { t = 'Kırılma noktaları'; h = momentsHtml(g);
   } else if (v === 'mine') { t = 'Mülklerim'; const l = owned(me); h = `<p>Paran: <b>${tl(P(me).cash)}</b>${P(me).cards ? `, ${P(me).cards} hapisten çıkış kartı` : ''}</p>` + (l.length ? tiles(me) : '<p class="muted">Henüz mülkün yok. Sahipsiz bir kareye gelince satın alabilirsin.</p>'); if (l.length) h += '<p class="muted">Ev yapmak, satmak ya da ipotek için mülke dokun.</p>'; }
   else if (v === 'player') { const p = P(arg); t = esc(p.name); h = `<p>Parası: <b>${tl(p.cash)}</b></p>` + (owned(arg).length ? tiles(arg) : '<p class="muted">Mülkü yok.</p>') + (arg !== me && !p.out && !P(me).out && g.phase !== 'over' ? btn('Teklif ver', 'tradeTo', arg, 'main') : ''); }
   else if (v === 'trade') {
@@ -404,7 +421,7 @@ const DO = {
   fresh() { homeErr = ''; history.replaceState(null, '', location.pathname); home(); },
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },
   async copy() { try { await navigator.clipboard.writeText(location.href); toast('Link kopyalandı.'); } catch { prompt('Linki kopyala:', location.href); } },
-  drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), quick: v => send({ t: 'settings', quick: v === 'true' }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
+  drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), quick: v => send({ t: 'settings', quick: v === 'true' }), step: v => send({ t: 'settings', step: v === 'true' }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
   sheet: v => openSheet(v), close: closeSheet, tile: v => openSheet('cell', +v, { v: sheet.v, arg: sheet.arg }), back: () => openSheet(sheet.back.v, sheet.back.arg), cell: v => { const g = G(); if (g.phase === 'dolmus' && g.turn === me) DO.ride(v); else openSheet('cell', +v); }, player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
   act: v => act(v), bid: v => act('bid', { amount: +v }), pass: () => act('pass'),
   ride(v) { act('ride', { to: +v }); closeSheet(); },
@@ -416,8 +433,13 @@ const DO = {
   answer(v) { const [a, id] = v.split(':'); act(a, { id: +id }); closeSheet(); },
   counter(v) { const o = G().trades.find(t => t.id === +v); if (o) openSheet('trade', { to: o.from, give: structuredClone(o.get), get: structuredClone(o.give) }); },
   quit() { act('quit'); closeSheet(); },
+  moment(v, el) { // haritadaki noktaya basınca o karedeki bütün anlar, listeye basınca yalnız o an
+    const pin = el.classList.contains('pin'), on = pin ? el.dataset.n.split(' ') : [v];
+    for (const b of dlg.querySelectorAll('[data-do=moment]')) b.classList.toggle('sel', b.dataset.n.split(' ').some(n => on.includes(n)));
+    dlg.querySelector(pin ? '.moments .sel' : '.map').scrollIntoView({ block: pin ? 'nearest' : 'center', behavior: 'smooth' });
+  },
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.v); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.v, b); });
 
 // ---------- açılış ----------
 {

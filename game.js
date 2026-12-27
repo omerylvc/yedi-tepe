@@ -9,13 +9,15 @@ const tl = n => n.toLocaleString('tr-TR') + ' ₺';
 
 export class Game {
   // players: [{id, name, token, color}]
-  constructor(players, { money, turnMs, quick = null }, now = Date.now(), rnd = randomInt) {
+  constructor(players, { money, turnMs, quick = null, step = false }, now = Date.now(), rnd = randomInt) {
     this.rnd = rnd;
     this.turnMs = turnMs;
     this.players = players.map(p => ({ ...p, cash: money, pos: 0, jail: 0, cards: 0, skip: false, out: false, on: true, owed: [] }));
     this.props = {}; // kare -> {owner, h, m}
+    this.step = step; this.built = {}; // sırayla ev: renk -> {id, h}; sahibinin sırası yeniden gelene dek h üstüne çıkılmaz
     this.mul = quick?.mul ?? 1;
     if (quick) { const all = this.shuffle(BOARD.map((_, i) => i).filter(ownable)); for (const p of this.players) for (let k = 0; k < quick.deal; k++) this.props[all.pop()] = { owner: p.id, h: 0, m: false }; }
+    this.moments = []; this.round = 1; this.full = this.fullNow(); // oyun sonu haritası için dönüm noktaları
     this.decks = { sans: this.shuffle(CARDS.sans), fon: this.shuffle(CARDS.fon) };
     this.events = []; this.seq = 0; this.log = [];
     this.trades = []; this.tradeId = 0;
@@ -40,18 +42,41 @@ export class Game {
   came() { return this.how.join(', sonra '); }
   emit(e) { this.events.push({ ...e, n: ++this.seq }); } // n: sıra numarası, olayların kendi alanı olamaz
 
+  // ---- kırılma noktaları ----
+  // Kayıt her hamlede telefonlara gittiği için liste kısa tutulur: iflaslar kalır, gerisinin en ağır 10'u.
+  moment(m, score) {
+    const same = this.moments.find(x => x.k === m.k && x.k !== 'iflas' && x.id === m.id && x.sq === m.sq && x.to === m.to);
+    if (same) { if (same.score >= score) return; this.moments.splice(this.moments.indexOf(same), 1); }
+    this.moments.push({ ...m, r: this.round, score });
+    const rest = this.moments.filter(x => x.k !== 'iflas');
+    if (rest.length > 10) this.moments.splice(this.moments.indexOf(rest.reduce((a, b) => b.score < a.score ? b : a)), 1);
+  }
+  fullNow() {
+    const f = {};
+    for (const k in GROUPS) { const sq = BOARD.findIndex(s => s.group === k), o = this.props[sq]?.owner; if (o && groupSquares(sq).every(i => this.props[i]?.owner === o)) f[k] = o; }
+    return f;
+  }
+  // got: az önce el değiştiren kareler
+  checkSets(got) {
+    const f = this.fullNow();
+    for (const k in f) if (this.full[k] !== f[k]) { const g = BOARD.flatMap((s, i) => s.group === k ? [i] : []); this.moment({ k: 'renk', id: f[k], sq: got.find(i => g.includes(i)) ?? g[0] }, 6e6 + GROUPS[k].house * 3); }
+    this.full = f;
+  }
+
   beginTurn() {
     this.phase = 'roll'; this.doubles = 0; this.again = false; this.forceEnd = false;
     this.debts = []; this.cont = null; this.how = []; this.given = []; // given: bu tura süre ekleyen (turda tek hak)
     this.deadline = this.now + this.turnMs;
     // Önceki turundan kalan borç, zar atmadan önce kapanır.
     const p = this.cur;
+    for (const k in this.built) if (this.built[k].id === p.id) delete this.built[k];
     if (p.owed.length) { this.how = ['önceki turdan kaldı']; const d = p.owed; p.owed = []; this.phase = 'owed'; this.owe(d, 'roll'); }
   }
   nextTurn() {
     if (this.phase === 'over') return;
     for (;;) {
       this.turn = (this.turn + 1) % this.players.length;
+      if (!this.turn) this.round++;
       const p = this.cur;
       if (p.out) continue;
       if (p.skip) { p.skip = false; this.say(`${p.name} trafikte, bu turu bekliyor.`, p.id); continue; }
@@ -116,7 +141,10 @@ export class Game {
   // Oyun duraklayıp dönünce bütün süreleri kaydırır.
   shift(ms) { this.now += ms; if (this.deadline) this.deadline += ms; if (this.auction) this.auction.until += ms; }
   save() { const { rnd, events, ...rest } = this; return rest; }
-  static load(d) { return Object.assign(Object.create(Game.prototype), d, { rnd: randomInt, events: [] }); }
+  static load(d) {
+    const g = Object.assign(Object.create(Game.prototype), { moments: [], round: 1, built: {} }, d, { rnd: randomInt, events: [] });
+    g.full ??= g.fullNow(); return g;
+  }
 
   rent(i) { return this.baseRent(i) * this.mul; }
   baseRent(i) {
@@ -177,6 +205,7 @@ export class Game {
         if (this.phase !== 'debt') this.say(`${p.name}: ${short(d.amount)} borcu var`, p.id, [['Kim', p.name], ['Kime', d.to ? this.find(d.to).name : 'Banka'], ['Borç', tl(d.amount)], ['Eksik para', tl(d.amount - p.cash)], ['Neden', d.why ?? 'Çektiği kart'], ['Nasıl geldi', this.came()]]);
         this.phase = 'debt'; return;
       }
+      if (d.amount >= 1e6) this.moment({ k: 'odeme', id: p.id, to: d.to, sq: p.pos, amount: d.amount, tag: d.tag ?? 'kart' }, d.amount * (1 + d.amount / p.cash));
       p.cash -= d.amount;
       if (d.to) this.find(d.to).cash += d.amount;
       this.emit({ t: 'pay', from: p.id, to: d.to, amount: d.amount });
@@ -198,7 +227,8 @@ export class Game {
     if (c === 'square') this.afterSquare();
   }
   bankrupt(p, creditorId, why = 'Kendisi karar verdi') {
-    const c = creditorId && this.find(creditorId);
+    const c = creditorId && this.find(creditorId), had = Object.keys(this.props).map(Number).filter(i => this.props[i].owner === p.id);
+    this.moment({ k: 'iflas', id: p.id, to: c ? c.id : null, sq: p.pos }, 1e12);
     for (const [i, o] of Object.entries(this.props)) if (o.owner === p.id) {
       if (o.h) { p.cash += o.h * GROUPS[BOARD[i].group].house / 2; o.h = 0; }
       if (c) o.owner = c.id; else delete this.props[i];
@@ -206,6 +236,7 @@ export class Game {
     if (c) { c.cash += p.cash; c.cards += p.cards; }
     else for (let k = 0; k < p.cards; k++) this.returnCard();
     p.cash = 0; p.cards = 0; p.owed = []; p.out = true;
+    this.checkSets(had);
     for (const q of this.players) q.owed = q.owed.filter(d => d.to !== p.id);
     p.jail = 0; p.skip = false;
     this.trades = this.trades.filter(t => t.from !== p.id && t.to !== p.id);
@@ -237,7 +268,7 @@ export class Game {
     if (a.by) {
       const w = this.find(a.by);
       w.cash -= a.bid; this.props[a.sq] = { owner: w.id, h: 0, m: false };
-      this.emit({ t: 'buy', id: w.id, sq: a.sq });
+      this.emit({ t: 'buy', id: w.id, sq: a.sq }); this.checkSets([a.sq]);
       this.say(`${w.name}: ${BOARD[a.sq].name}, artırmada ${short(a.bid)}`, w.id, [['Kim', w.name], ['Ne aldı', BOARD[a.sq].name], ['Ödediği', tl(a.bid)], ['Normal fiyatı', tl(BOARD[a.sq].price)], ['Neden', 'Açık artırmada en yüksek teklifi verdi'], ['Kalan parası', tl(w.cash)]]);
     } else this.say(`${BOARD[a.sq].name} için teklif gelmedi, boş kaldı.`);
     this.deadline = this.now + Math.max(a.left, 45000);
@@ -312,9 +343,13 @@ export class Game {
         if (g.some(k => this.props[k].m)) return 'Bu renkte ipotekli ilçe var.';
         if (o.h >= 5) return 'Zaten otel var.';
         if (g.some(k => this.props[k].h < o.h)) return 'Evleri eşit dağıt: önce diğer ilçeye yap.';
+        const b = this.step && this.built[sq.group];
+        if (b && b.id === p.id && o.h >= b.h) return 'Bu renge sıradaki evi, sıran tekrar gelince yapabilirsin.';
         const c = GROUPS[sq.group].house;
         if (p.cash < c) return 'Paran yetmiyor.';
         p.cash -= c; o.h++;
+        if (this.step) this.built[sq.group] = { id: p.id, h: o.h };
+        if (o.h === 5) this.moment({ k: 'otel', id: p.id, sq: i }, 3e6 + c * 3);
         this.say(`${p.name}: ${sq.name}, ${o.h === 5 ? 'otel' : 'yeni ev'}`, p.id, [['Kim', p.name], ['Nerede', sq.name], ['Ne yaptı', o.h === 5 ? 'Otel' : `${o.h}. ev`], ['Ödediği', tl(c)], ['Yeni kira', tl(sq.rents[o.h] * this.mul)], ['Kalan parası', tl(p.cash)]]);
         return null;
       }
@@ -368,7 +403,7 @@ export class Game {
           x.cash -= s.cash; y.cash += s.cash; x.cards -= s.cards; y.cards += s.cards;
           for (const k of s.props) this.props[k].owner = y.id;
         }
-        this.emit({ t: 'deal', from: A.id, to: p.id });
+        this.emit({ t: 'deal', from: A.id, to: p.id }); this.checkSets([...t.give.props, ...t.get.props]);
         const list = s => [...s.props.map(k => BOARD[k].name), ...(s.cash ? [tl(s.cash)] : []), ...(s.cards ? ['Hapisten çıkış kartı'] : [])].join(', ') || 'Hiçbir şey';
         this.say(`${A.name} ⇄ ${p.name}: takas`, p.id, [[`${A.name} verdi`, list(t.give)], [`${p.name} verdi`, list(t.get)], ['Neden', 'Teklif kabul edildi']]);
         return null;
@@ -415,7 +450,7 @@ export class Game {
         const sq = BOARD[p.pos];
         if (p.cash < sq.price) return 'Paran yetmiyor.';
         p.cash -= sq.price; this.props[p.pos] = { owner: p.id, h: 0, m: false };
-        this.emit({ t: 'buy', id: p.id, sq: p.pos });
+        this.emit({ t: 'buy', id: p.id, sq: p.pos }); this.checkSets([p.pos]);
         this.say(`${p.name}: ${sq.name} aldı, ${short(sq.price)}`, p.id, [['Kim', p.name], ['Ne aldı', sq.name], ['Ödediği', tl(sq.price)], ['Kime', 'Banka'], ['Nasıl geldi', this.came()], ['Kalan parası', tl(p.cash)]]);
         this.afterSquare();
         return null;
@@ -467,6 +502,6 @@ export class Game {
   view() {
     const { players, props, phase, dice, deadline, trades, debts, winner, card, log, events } = this;
     const a = this.auction && { sq: this.auction.sq, bid: this.auction.bid, by: this.auction.by, passed: this.auction.passed, until: this.auction.until };
-    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
+    return { players, props, phase, dice, deadline, trades, debts, winner, card, log, events, auction: a, turn: this.cur.id, mul: this.mul, built: this.built ?? {}, moments: phase === 'over' ? this.moments : [], given: this.given ?? [], last: this.phase === 'debt' && this.cont === 'roll' };
   }
 }

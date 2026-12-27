@@ -45,7 +45,7 @@ class Room {
   constructor(code = newCode()) {
     this.rev = 0; this.fresh = false; // fresh: kayıttan yeni kuruldu, henüz hamle yok
     this.code = code; this.players = []; this.host = null; this.game = null; this.chat = [];
-    this.settings = { money: 15e6, minutes: 3, quick: false }; this.emptySince = null;
+    this.settings = { money: 15e6, minutes: 3, quick: false, step: false }; this.emptySince = null;
     rooms.set(this.code, this);
   }
   send(p, m) { if (p.ws?.readyState === 1) p.ws.send(JSON.stringify(m)); }
@@ -58,7 +58,7 @@ class Room {
     const old = this.players;
     this.players = d.players.map(p => ({ ...p, ws: old.find(o => o.id === p.id)?.ws ?? null }));
     for (const p of this.players) if (p.ws) p.ws.seat = { room: this, p };
-    Object.assign(this, { host: d.host, settings: d.settings, chat: d.chat, rev: d.rev, game: Game.load(d.game), fresh: true });
+    Object.assign(this, { host: d.host, settings: { step: false, ...d.settings }, chat: d.chat, rev: d.rev, game: Game.load(d.game), fresh: true });
     this.game.shift(Date.now() - d.at);
     if (this.game.deadline) this.game.deadline = Math.max(this.game.deadline, Date.now() + 30e3);
   }
@@ -122,13 +122,14 @@ class Room {
       if (START_MONEY.includes(m.money)) this.settings.money = m.money;
       if (TURN_MINUTES.includes(m.minutes)) this.settings.minutes = m.minutes;
       if (typeof m.quick === 'boolean') this.settings.quick = m.quick;
+      if (typeof m.step === 'boolean') this.settings.step = m.step;
       return this.broadcast();
     }
     if (m.t === 'drop') { const x = this.players.find(q => q.id === m.id); if (x && !x.ws) this.remove(x); return; }
     if (m.t === 'start') {
       if (this.players.length < MIN_PLAYERS) return this.error(p, 'Başlamak için en az 2 kişi gerekli.');
       this.game = new Game(this.players.map(({ id, name, token, color }) => ({ id, name, token, color })),
-        { money: this.settings.money, turnMs: this.settings.minutes * 60e3, quick: this.settings.quick ? QUICK : null });
+        { money: this.settings.money, turnMs: this.settings.minutes * 60e3, quick: this.settings.quick ? QUICK : null, step: this.settings.step });
       this.broadcast(); this.keep();
     }
   }
