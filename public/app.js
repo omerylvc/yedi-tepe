@@ -34,7 +34,7 @@ const act = (a, x = {}) => send({ t: 'act', a, ...x });
 const P = id => G().players.find(p => p.id === id);
 const G = () => S.game;
 const img = p => `<img src="piyon/${p.token}.webp" alt="${B.TOKENS[p.token].name}" draggable="false">`;
-const tok = p => `<span class="tok" style="--c:${p.color}">${img(p)}</span>`;
+const tok = p => `<span class="tok" style="--c:${p.color}">${p.token ? img(p) : '?'}</span>`;
 
 let toastT;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
@@ -174,7 +174,8 @@ function lobby() {
   $('#lobby').innerHTML = `<div class="box"><p class="muted" style="text-align:center">Oda kodu</p><div class="roomcode">${S.code}</div>
   <div class="row"><button class="grow" data-do="wa">WhatsApp'a at</button><button class="grow" data-do="copy">Linki kopyala</button></div></div>
   <div class="box"><ul class="seats">${S.players.map(p => `<li class="${p.on ? '' : 'off'}">${tok(p)}${esc(p.name)}${p.id === S.host ? '<small>Oda sahibi</small>' : host && !p.on ? `<button data-do="drop" data-v="${p.id}">Çıkar</button>` : p.on ? '' : '<small>bağlı değil</small>'}</li>`).join('')}</ul></div>
-  <div class="box mypiece">${img(mine)}<p>Sana düşen piyon<b>${B.TOKENS[mine.token].name}</b></p></div>
+  <div class="box"><div><b>Piyonunu seç</b><p class="muted">${mine.token ? 'Değiştirmek için boştaki bir piyona, bırakmak için seninkine dokun.' : 'Seçmezsen oyun başlarken boştakilerden biri sana düşer.'}</p></div>
+  <div class="pieces">${Object.entries(B.TOKENS).map(([t, { name, color }]) => { const o = S.players.find(p => p.token === t), my = o === mine; return `<button data-do="token" data-v="${t}" aria-pressed="${my}" class="${my ? 'on' : ''}" style="--c:${color}" ${o && !my ? 'disabled' : ''}>${img({ token: t })}<b>${name}</b><small>${my ? 'Senin' : o ? esc(o.name) : 'Boş'}</small></button>`; }).join('')}</div></div>
   <div class="box">${host ? `<div><b>Başlangıç parası</b><p class="muted">15 milyon klasik dengedir. Az parayla mülk almak zorlaşır, çok parayla herkes hızla ev yapar.</p></div>
   <div class="opts">${opt('money', B.START_MONEY, x => `${x / 1e6} mn ₺`)}</div>
   <b>Tur süresi (dakika)</b><div class="opts small">${opt('minutes', B.TURN_MINUTES, x => x)}</div>
@@ -421,7 +422,7 @@ const DO = {
   fresh() { homeErr = ''; history.replaceState(null, '', location.pathname); home(); },
   wa() { window.open('https://wa.me/?text=' + encodeURIComponent(`Yedi Tepe oynuyoruz, gel: ${location.href}`), '_blank', 'noopener'); },
   async copy() { try { await navigator.clipboard.writeText(location.href); toast('Link kopyalandı.'); } catch { prompt('Linki kopyala:', location.href); } },
-  drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), quick: v => send({ t: 'settings', quick: v === 'true' }), step: v => send({ t: 'settings', step: v === 'true' }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
+  token: v => send({ t: 'token', v }), drop: v => send({ t: 'drop', id: v }), money: v => send({ t: 'settings', money: +v }), minutes: v => send({ t: 'settings', minutes: +v }), quick: v => send({ t: 'settings', quick: v === 'true' }), step: v => send({ t: 'settings', step: v === 'true' }), start: () => send({ t: 'start' }), leave: () => send({ t: 'leave' }), again: () => send({ t: 'again' }),
   sheet: v => openSheet(v), close: closeSheet, tile: v => openSheet('cell', +v, { v: sheet.v, arg: sheet.arg }), back: () => openSheet(sheet.back.v, sheet.back.arg), cell: v => { const g = G(); if (g.phase === 'dolmus' && g.turn === me) DO.ride(v); else openSheet('cell', +v); }, player: v => openSheet('player', v), offer: v => openSheet('offer', +v), entry: v => { const l = logShown[+v]; if (l) openSheet('entry', l); },
   act: v => act(v), bid: v => act('bid', { amount: +v }), pass: () => act('pass'),
   ride(v) { act('ride', { to: +v }); closeSheet(); },

@@ -41,6 +41,7 @@ const KEY = createHash('sha256').update('yedi-tepe:' + (process.env.SAVE_KEY || 
 const seal = o => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', KEY, iv); const b = Buffer.concat([c.update(deflateRawSync(JSON.stringify(o))), c.final()]); return Buffer.concat([iv, c.getAuthTag(), b]).toString('base64'); };
 const unseal = s => { try { const b = Buffer.from(String(s), 'base64'), d = createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(inflateRawSync(Buffer.concat([d.update(b.subarray(28)), d.final()]), { maxOutputLength: 2e6 })); } catch { return null; } };
 
+const NO_COLOR = '#547083'; // piyonunu henüz seçmemiş oyuncu
 class Room {
   constructor(code = newCode()) {
     this.rev = 0; this.fresh = false; // fresh: kayıttan yeni kuruldu, henüz hamle yok
@@ -81,13 +82,13 @@ class Room {
     this.broadcast(); this.keep();
   }
   add(name) {
-    // Piyon rastgele düşer; rengi de piyonla gelir.
-    const free = Object.keys(TOKENS).filter(t => !this.players.some(p => p.token === t));
-    const token = free[randomInt(free.length)], { color } = TOKENS[token];
-    const p = { id: randomUUID().slice(0, 8), key: randomUUID(), name, token, color, ws: null };
+    // Piyonu bekleme odasında kendisi seçer; rengi de piyonla gelir.
+    const p = { id: randomUUID().slice(0, 8), key: randomUUID(), name, token: null, color: NO_COLOR, ws: null };
     this.players.push(p); this.host ??= p.id;
     return p;
   }
+  freeTokens() { return Object.keys(TOKENS).filter(t => !this.players.some(p => p.token === t)); }
+  setToken(p, t) { p.token = t; p.color = t ? TOKENS[t].color : NO_COLOR; }
   remove(p) {
     this.players = this.players.filter(x => x !== p);
     if (p.ws) { p.ws.seat = null; this.send(p, { t: 'left' }); p.ws = null; }
@@ -117,6 +118,13 @@ class Room {
     }
     if (g) return;
     if (m.t === 'leave') return this.remove(p);
+    if (m.t === 'token') {
+      // Seçili piyona yeniden basan onu bırakır; oda doluyken böyle değiş tokuş yapılır.
+      if (m.v === p.token) this.setToken(p, null);
+      else if (this.freeTokens().includes(m.v)) this.setToken(p, m.v);
+      else this.error(p, 'Bu piyonu başkası seçti.');
+      return this.broadcast();
+    }
     if (!isHost) return;
     if (m.t === 'settings') {
       if (START_MONEY.includes(m.money)) this.settings.money = m.money;
@@ -128,6 +136,7 @@ class Room {
     if (m.t === 'drop') { const x = this.players.find(q => q.id === m.id); if (x && !x.ws) this.remove(x); return; }
     if (m.t === 'start') {
       if (this.players.length < MIN_PLAYERS) return this.error(p, 'Başlamak için en az 2 kişi gerekli.');
+      for (const q of this.players) if (!q.token) { const f = this.freeTokens(); this.setToken(q, f[randomInt(f.length)]); }
       this.game = new Game(this.players.map(({ id, name, token, color }) => ({ id, name, token, color })),
         { money: this.settings.money, turnMs: this.settings.minutes * 60e3, quick: this.settings.quick ? QUICK : null, step: this.settings.step });
       this.broadcast(); this.keep();
